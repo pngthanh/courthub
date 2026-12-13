@@ -85,7 +85,8 @@ pnpm setup:env                   # or: pnpm setup:env --db-port 5433
 ```
 
 This creates `.env`, `apps\api\.env` and `apps\web\.env` with a random local password, the chosen
-port in `POSTGRES_PORT`, and matching `DATABASE_URL` and `TEST_DATABASE_URL` values. It never
+port in `POSTGRES_PORT`, matching `DATABASE_URL` and `TEST_DATABASE_URL` values, and a random
+`SEED_DEMO_PASSWORD` for the demo accounts. It never
 overwrites an existing file. If the files already exist and you need another port, edit
 `POSTGRES_PORT` in `.env` and the port in both URLs of `apps\api\.env`, then run `pnpm db:up`
 again: Docker recreates the container with the new port and keeps the data volume.
@@ -100,6 +101,17 @@ docker compose ps        # the db service should become "healthy"
 On the first start with an empty data volume the container also creates the end-to-end test
 database (`courthub_test`, from `docker/postgres/initdb`). The tests never use the development
 database `courthub`.
+
+Then create the tables and load the demo data:
+
+```powershell
+pnpm db:setup            # = pnpm db:migrate (apply migrations) + pnpm db:seed (demo data)
+```
+
+`pnpm db:migrate` only applies migrations that are not applied yet and never deletes data.
+`pnpm db:seed` only adds what is missing, so both commands are safe to run again. The demo
+accounts are `admin@courthub.test`, `staff@courthub.test` and `customer@courthub.test`; their
+password is `SEED_DEMO_PASSWORD` in `apps\api\.env`. See [database.md](database.md) for details.
 
 ## 5. Run the applications
 
@@ -131,6 +143,10 @@ and drops only that schema at the end, so two runs at the same time do not inter
 **`Invalid environment configuration: DATABASE_URL ...`** — run `pnpm setup:env`, or fix the
 variable named in the message. The message never repeats the URL itself, because it contains the
 password.
+
+**`SEED_DEMO_PASSWORD is not set` when running `pnpm db:seed`** — your `apps\api\.env` was
+created before this variable existed. Add a line `SEED_DEMO_PASSWORD=` followed by a password you
+choose (at least 8 characters with letters and digits).
 
 **`TEST_DATABASE_URL is not set` when running `pnpm test:e2e`** — your `apps\api\.env` was
 created before this variable existed. Add a line that copies `DATABASE_URL` and only changes the

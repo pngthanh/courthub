@@ -37,8 +37,8 @@ jobs:
           --health-retries 10
 
     env:
-      # Only the e2e tests use a database in CI. They read TEST_DATABASE_URL (a *_test database)
-      # and refuse to run against anything else; no development database exists in this job.
+      # The e2e tests read TEST_DATABASE_URL (a *_test database) and refuse to run against anything
+      # else. The migration and seed steps set their own DATABASE_URL.
       TEST_DATABASE_URL: postgresql://courthub:courthub_ci@localhost:5432/courthub_test?schema=public
       API_INTERNAL_URL: http://localhost:4000
       NEXT_TELEMETRY_DISABLED: '1'
@@ -75,6 +75,27 @@ jobs:
 
       - name: API end-to-end tests
         run: pnpm test:e2e
+
+      # The steps below use a second database of the service container, created by
+      # `prisma migrate deploy` itself. DATABASE_URL is set per step, so the e2e tests above never
+      # see it.
+      - name: Apply the migrations to an empty database
+        run: pnpm db:migrate
+        env:
+          DATABASE_URL: postgresql://courthub:courthub_ci@localhost:5432/courthub?schema=public
+
+      # Fails when schema.prisma changed without a migration, or a migration without schema.prisma.
+      - name: Check the database against schema.prisma
+        run: pnpm db:check
+        env:
+          DATABASE_URL: postgresql://courthub:courthub_ci@localhost:5432/courthub?schema=public
+
+      # The second run must succeed and add nothing.
+      - name: Seed the demo data twice
+        run: pnpm db:seed && pnpm db:seed
+        env:
+          DATABASE_URL: postgresql://courthub:courthub_ci@localhost:5432/courthub?schema=public
+          SEED_DEMO_PASSWORD: ci-demo-pass-1
 
       - name: Build
         run: pnpm build
