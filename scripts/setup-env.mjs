@@ -6,9 +6,11 @@
 // - Never overwrites a file that already exists.
 // - Generates a random local database password and uses the same value in the root .env
 //   (read by docker-compose.yml) and in DATABASE_URL / TEST_DATABASE_URL of apps/api/.env.
+// - Generates a random password for the demo accounts of `pnpm db:seed` (SEED_DEMO_PASSWORD).
+// - Prints file names only, never a password.
 // - Plain Node.js: works the same on Windows, macOS and Linux.
 
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -80,6 +82,11 @@ function postgresUrl(db, database) {
   );
 }
 
+/** Letters and digits, as the account password rule requires (e.g. Demo-4821-x9Qe2LmA). */
+function demoPassword() {
+  return `Demo-${randomInt(1000, 10000)}-${randomBytes(6).toString('base64url')}`;
+}
+
 const requestedPort = readDbPortOption(process.argv.slice(2));
 
 // 1. Root .env for docker compose, with a fresh random password (and the chosen port).
@@ -105,10 +112,11 @@ if (requestedPort !== undefined && db.POSTGRES_PORT !== requestedPort) {
 // 2. API .env whose URLs match the database actually configured in the root .env.
 let apiContent = setValue(readTemplate(files.api), 'DATABASE_URL', postgresUrl(db, db.POSTGRES_DB));
 apiContent = setValue(apiContent, 'TEST_DATABASE_URL', postgresUrl(db, `${db.POSTGRES_DB}_test`));
+apiContent = setValue(apiContent, 'SEED_DEMO_PASSWORD', demoPassword());
 writeIfMissing(files.api, apiContent);
 
 // 3. Web .env (no secrets).
 writeIfMissing(files.web, readTemplate(files.web));
 
 console.log(`\nPostgreSQL will be published on localhost:${db.POSTGRES_PORT}.`);
-console.log('Next: `pnpm db:up`, then `pnpm dev`.');
+console.log('Next: `pnpm db:up`, then `pnpm db:setup` (tables and demo data), then `pnpm dev`.');

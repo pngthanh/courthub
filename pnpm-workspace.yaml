@@ -2,10 +2,12 @@ packages:
   - apps/*
 
 # pnpm blocks dependency lifecycle scripts unless they are listed here.
-# None of these are needed: Prisma downloads its engines on first CLI use,
-# @parcel/watcher ships prebuilt binaries, and @scarf/scarf only sends install analytics.
+# None of these are needed: Prisma downloads its engines on first CLI use, argon2 and
+# @parcel/watcher ship prebuilt binaries (loaded at runtime by node-gyp-build), and @scarf/scarf
+# only sends install analytics.
 allowBuilds:
   '@parcel/watcher': false
+  argon2: false
   '@prisma/engines': false
   '@scarf/scarf': false
   prisma: false
