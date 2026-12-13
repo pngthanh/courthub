@@ -1,0 +1,9 @@
+# Keep LF line endings in the repository on every OS (Windows included),
+# so Prettier, ESLint and shell scripts behave the same everywhere.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff binary
+*.woff2 binary

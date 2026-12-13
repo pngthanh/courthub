@@ -1,0 +1,20 @@
+packages:
+  - apps/*
+
+# pnpm blocks dependency lifecycle scripts unless they are listed here.
+# None of these are needed: Prisma downloads its engines on first CLI use,
+# @parcel/watcher ships prebuilt binaries, and @scarf/scarf only sends install analytics.
+allowBuilds:
+  '@parcel/watcher': false
+  '@prisma/engines': false
+  '@scarf/scarf': false
+  prisma: false
+
+# eslint-config-next 16.5 is published with ESLint 10 in its official template, but three of the
+# plugins it bundles still declare an ESLint 9 peer range. ESLint 9 is end-of-life, so their
+# declared peer range is widened to ESLint 10. `pnpm lint` checks every rule of the web config
+# with this combination; a plugin that breaks on ESLint 10 makes lint (and CI) fail, not pass.
+overrides:
+  'eslint-plugin-import>eslint:peer': '^10.0.0'
+  'eslint-plugin-jsx-a11y>eslint:peer': '^10.0.0'
+  'eslint-plugin-react>eslint:peer': '^10.0.0'

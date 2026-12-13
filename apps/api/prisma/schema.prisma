@@ -1,0 +1,18 @@
+// CourtHub database schema.
+//
+// M1 only wires up the connection. Business models (users, courts, bookings, ...)
+// and the first migration are added in M2.
+
+generator client {
+  // Prisma 7 TypeScript-first client. The generated code lives in src/ so it is
+  // compiled together with the application, and it is git-ignored.
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  // The API is a CommonJS project; without this the client is emitted as ESM.
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  // The connection URL is read from DATABASE_URL in prisma.config.ts.
+  provider = "postgresql"
+}

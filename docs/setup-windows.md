@@ -1,0 +1,189 @@
+# Setting up CourtHub on Windows
+
+## Environment
+
+| Item     | Written for                                                                     |
+| -------- | ------------------------------------------------------------------------------- |
+| OS       | Windows 11 (Home or Pro), 64-bit                                                |
+| Shell    | Windows PowerShell 5.1 (built into Windows); PowerShell 7 also works            |
+| Node.js  | 26.x (`package.json` accepts `>=26.0.0 <27.0.0`)                                |
+| pnpm     | the repository pins 12.29.0 in `package.json` → `packageManager` (see step 1)   |
+| Docker   | Docker Desktop with the WSL 2 backend (PostgreSQL 17 runs in a container)       |
+| Database | host port 5432 by default; any free port (for example 5433) can be chosen below |
+
+**Verification status:** the project checks (`pnpm check`, `pnpm test:e2e`) have been run on
+Linux. The Windows-specific steps in this guide have not yet been run end to end on Windows;
+please report any step that does not work as written.
+
+PowerShell 5.1 notes used throughout this guide:
+
+- Run one command per line. `&&` between commands only exists in PowerShell 7.
+- `curl` is an alias of `Invoke-WebRequest` in PowerShell 5.1 and does not accept curl options.
+  Type `curl.exe` for the real curl that ships with Windows, or use `Invoke-RestMethod`.
+
+## 1. Install the tools
+
+| Tool            | How                                                                                 | Check                    |
+| --------------- | ----------------------------------------------------------------------------------- | ------------------------ |
+| Git for Windows | https://git-scm.com/download/win (default options are fine)                         | `git --version`          |
+| Node.js 26      | Windows installer (`.msi`) from https://nodejs.org                                  | `node -v` → `v26.x`      |
+| pnpm            | `npm install --global pnpm` (skip if pnpm is already installed)                     | see below                |
+| Docker Desktop  | https://www.docker.com/products/docker-desktop/ , enable the WSL 2 backend          | `docker compose version` |
+| VS Code         | https://code.visualstudio.com/ , then accept the recommended extensions of the repo |                          |
+
+**pnpm version.** The `packageManager` field of `package.json` names `pnpm@12.29.0`. A recent
+global pnpm (for example 10.x) reads that field and runs 12.29.0 for this project only, so the
+global version usually does not need to change. Check it from the repository folder (after
+step 2):
+
+```powershell
+pnpm -v                  # inside courthub → expected 12.29.0
+```
+
+If it prints another version, install the pinned one globally:
+`npm install --global pnpm@12.29.0`.
+
+Line endings: the repository forces LF through `.gitattributes`, so Git's line-ending option does
+not matter for this project.
+
+**"running scripts is disabled on this system".** PowerShell blocks the `pnpm.ps1` launcher under
+the default execution policy. Either type `pnpm.cmd` instead of `pnpm` (no setting changes), or
+allow signed and local scripts for your own user once:
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
+```
+
+Run the terminal as a normal user. Administrator rights are not needed for any step, and files
+created from an elevated terminal can later cause `EPERM` errors for your normal account.
+
+## 2. Get the code and install dependencies
+
+```powershell
+cd $HOME\Projects        # any folder outside OneDrive, without special characters in the path
+git clone <repository-url> courthub
+cd courthub
+pnpm install
+```
+
+## 3. Choose the database port, then configure
+
+PostgreSQL in the container always listens on 5432. `POSTGRES_PORT` is the port on your computer
+that forwards to it. Decide it **before the first `pnpm db:up`**. Check whether something on your
+computer already listens on 5432:
+
+```powershell
+Get-NetTCPConnection -LocalPort 5432 -State Listen -ErrorAction SilentlyContinue
+```
+
+- No output: 5432 is free. Run `pnpm setup:env`.
+- One or more lines (for example a PostgreSQL installed on Windows): use another port, such as
+  5433, and check that one the same way. Then run `pnpm setup:env --db-port 5433`.
+
+```powershell
+pnpm setup:env                   # or: pnpm setup:env --db-port 5433
+```
+
+This creates `.env`, `apps\api\.env` and `apps\web\.env` with a random local password, the chosen
+port in `POSTGRES_PORT`, and matching `DATABASE_URL` and `TEST_DATABASE_URL` values. It never
+overwrites an existing file. If the files already exist and you need another port, edit
+`POSTGRES_PORT` in `.env` and the port in both URLs of `apps\api\.env`, then run `pnpm db:up`
+again: Docker recreates the container with the new port and keeps the data volume.
+
+## 4. Start the database
+
+```powershell
+pnpm db:up               # starts PostgreSQL 17 in Docker (Docker Desktop must be running)
+docker compose ps        # the db service should become "healthy"
+```
+
+On the first start with an empty data volume the container also creates the end-to-end test
+database (`courthub_test`, from `docker/postgres/initdb`). The tests never use the development
+database `courthub`.
+
+## 5. Run the applications
+
+```powershell
+pnpm dev
+```
+
+- Web app: http://localhost:3000 — the "Trạng thái hệ thống" card should show three green
+  "Hoạt động" badges.
+- API health: http://localhost:4000/api/v1/health (or `curl.exe -i http://localhost:4000/api/v1/health`)
+- Swagger UI: http://localhost:4000/api/docs
+
+Stop with `Ctrl+C`. Stop the database with `pnpm db:down` (data is kept in the Docker volume).
+
+## 6. Run the checks
+
+```powershell
+pnpm check               # format, lint, typecheck, unit tests, build
+pnpm test:e2e            # API end-to-end tests (database must be running)
+```
+
+`pnpm test:e2e` connects only to `TEST_DATABASE_URL`. It stops before running any test when that
+variable is missing, when its database name does not end with `_test`, or when it points to the
+same database as `DATABASE_URL`. Each run creates its own temporary schema (`e2e_<time>_<random>`)
+and drops only that schema at the end, so two runs at the same time do not interfere.
+
+## Troubleshooting
+
+**`Invalid environment configuration: DATABASE_URL ...`** — run `pnpm setup:env`, or fix the
+variable named in the message. The message never repeats the URL itself, because it contains the
+password.
+
+**`TEST_DATABASE_URL is not set` when running `pnpm test:e2e`** — your `apps\api\.env` was
+created before this variable existed. Add a line that copies `DATABASE_URL` and only changes the
+database name, for example `.../courthub?schema=public` → `.../courthub_test?schema=public`.
+
+**`database "courthub_test" does not exist`** — the data volume was created before the test
+database script existed (scripts in `docker/postgres/initdb` only run for an empty volume).
+Create it once; existing data is not touched (the single quotes keep PowerShell from expanding
+the variables, which are read inside the container):
+
+```powershell
+docker compose exec db sh -c 'createdb -U $POSTGRES_USER ${POSTGRES_DB}_test'
+```
+
+**`pnpm db:up` fails with "ports are not available" or "port is already allocated"** — another
+program uses `POSTGRES_PORT`. Choose a free port as in step 3.
+
+**`password authentication failed for user "courthub"`** — two common causes:
+
+1. The API reached a different PostgreSQL (for example one installed on Windows on port 5432)
+   instead of the container. Check `POSTGRES_PORT` in `.env` against the port in
+   `apps\api\.env`, and choose a free port as in step 3.
+2. The data volume was created with an older password. PostgreSQL keeps the password from the
+   first start; changing `.env` later does not change it. Keep your data and either put the old
+   password back into `.env` and both URLs of `apps\api\.env`, or set the database password to
+   the value now in `.env` from inside the container (the password is typed at a hidden prompt):
+
+   ```powershell
+   docker compose exec db psql -U courthub -d courthub
+   ```
+
+   Then, at the `courthub=#` prompt, run `\password courthub`, enter the value of
+   `POSTGRES_PASSWORD` from `.env` twice, and leave with `\q`.
+
+   Deleting the volume (`docker compose down -v`) also "fixes" this, but it permanently deletes
+   every local database, including the test database. Use it only when you really want to start
+   from an empty database.
+
+**Health returns 503, the card shows the database as "Không phản hồi"** — start Docker Desktop,
+then `pnpm db:up`; read `pnpm db:logs`.
+
+**The card shows the API as "Không phản hồi"** — the API is not running or crashed: read the
+terminal of `pnpm dev`.
+
+**The card shows "Máy chủ trả về dữ liệu không hợp lệ"** — something answered on the API address
+with data in an unexpected format, for example another program on port 4000. Check `PORT` in
+`apps\api\.env` and `API_INTERNAL_URL` in `apps\web\.env`.
+
+**`EADDRINUSE: address already in use :::4000` or `:3000`** — another process uses the port;
+close it or change `PORT` (API) and `API_INTERNAL_URL` (web) together.
+
+**`EPERM: operation not permitted` during `pnpm install` or `pnpm dev`** — usually a file locked
+by another process. Stop `pnpm dev` and other terminals running in the project, close the project
+in editors that keep files open, wait for antivirus or OneDrive sync to finish (or move the
+project out of a OneDrive folder), then run the command again. Running as Administrator is not the
+fix.

@@ -1,0 +1,33 @@
+# Local infrastructure for development.
+# M1 only needs PostgreSQL; the API and web apps run on the host with `pnpm dev`.
+name: courthub
+
+services:
+  db:
+    # Pinned to a major version (never `latest`) so every machine runs the same engine.
+    # PostgreSQL >= 14 is required by later modules (range_agg, multiranges, btree_gist).
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      TZ: UTC
+      PGTZ: UTC
+    ports:
+      # Bound to localhost only: the database is not reachable from other machines on the network.
+      - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - courthub-db-data:/var/lib/postgresql/data
+      # Scripts run only when the data volume is created for the first time. They create the
+      # separate *_test database used by the API end-to-end tests (see docs/setup-windows.md for
+      # a volume that already exists).
+      - ./docker/postgres/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  courthub-db-data:
