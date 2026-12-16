@@ -4,12 +4,30 @@ CourtHub is a booking and facility management system for badminton courts. Playe
 for a court in a few steps. Staff run the front desk from a live schedule grid, and owners follow
 revenue and court utilization.
 
-> **Status:** under active development. The project foundation (M1) and the database schema (M2)
-> exist today: there is no booking, payment or reporting feature yet. Those are built module by module; see the
-> [roadmap](#roadmap). By design, CourtHub will never process real money: online payments are
-> planned against the VNPay **sandbox** and a demo wallet.
+> **Status:** under active development. The project foundation (M1), the database schema (M2)
+> and accounts with sign-in and roles (M3) exist today: there is no booking, payment or reporting
+> feature yet. Those are built module by module; see the [roadmap](#roadmap). By design, CourtHub
+> will never process real money: online payments are planned against the VNPay **sandbox** and a
+> demo wallet.
 
-## What works today (M1–M2)
+## What works today (M1–M3)
+
+- **Accounts and sign-in (M3).** Customers create an account and sign in with email and password;
+  staff and admin accounts come from the seed (admin management arrives with M4). A reload keeps
+  the user signed in, every tab of the browser signs out together, and each role lands on its own
+  home: customers on the site, staff and admins in the admin area.
+- **Sessions built to resist token theft.** Short-lived access tokens (15 minutes) kept in memory
+  only, refresh tokens in an HttpOnly, SameSite=Strict cookie, stored as SHA-256 hashes and
+  rotated on every use. Reusing an old refresh token revokes the whole session; two tabs
+  refreshing at the same moment are handled without signing anyone out. Locking an account, a
+  role change or a password change takes effect on the very next request. Details in
+  [docs/authentication.md](docs/authentication.md).
+- **Authorization by default.** Every API route needs a valid access token unless it is
+  explicitly public, and role checks use the role stored in the database, never a value from the
+  client. Registration cannot choose a role.
+- **Abuse protection.** Argon2id password hashes, the same answer for an unknown email and a
+  wrong password, per-IP rate limits on sign-in, sign-up and password change, an Origin check on
+  the cookie endpoints (CSRF) and security headers (helmet).
 
 - **Monorepo foundation.** pnpm workspace with a NestJS API, a Next.js web app and PostgreSQL in
   Docker Compose; one command each to set up, run, test and build.
@@ -47,7 +65,6 @@ The full product is designed around these goals; the modules that deliver them a
   of defence, row locks taken in a fixed order and the transaction helper.
 - **Money handled like money:** append-only ledgers, idempotent write endpoints, payment results
   accepted only from signed gateway callbacks or reconciliation, never from a browser redirect.
-- **Role-based access** for players, staff and owners, with short-lived access tokens.
 
 ## Tech stack
 
@@ -71,18 +88,18 @@ courthub/
 │   │   ├── prisma/           Prisma schema and migrations (with hand-written SQL rules)
 │   │   ├── src/
 │   │   │   ├── bootstrap/    HTTP setup shared by main.ts and tests (prefix, Swagger, logger)
-│   │   │   ├── common/       errors, logging, validation, database helpers
+│   │   │   ├── common/       auth decorators and guards, errors, logging, validation, Swagger
 │   │   │   ├── config/       environment validation and typed configuration
 │   │   │   ├── database/     seed (demo and reference data)
-│   │   │   ├── modules/      business modules (health today; auth, courts, bookings planned)
+│   │   │   ├── modules/      business modules: health, users, auth (courts, bookings planned)
 │   │   │   └── prisma/       PrismaService
 │   │   └── test/             end-to-end tests (HTTP + real PostgreSQL test database)
 │   └── web/                  Next.js application
 │       └── src/
 │           ├── app/          routes, layout, design tokens (globals.css)
-│           ├── components/   ui/ (shadcn/ui based), brand/, providers/
-│           ├── features/     feature code (system-status today)
-│           └── lib/          API client, error messages, formatting
+│           ├── components/   ui/ (shadcn/ui based), brand/, layout/, auth/, providers/
+│           ├── features/     feature code: auth, account, admin, system-status
+│           └── lib/          API client, session (auth/), forms, error messages, formatting
 ├── docker/postgres/initdb/   creates the test database when the data volume is new
 ├── docs/                     database, design system and setup guides
 ├── scripts/                  developer scripts (env setup)
@@ -114,6 +131,22 @@ first-party and the API does not need to be exposed with permissive CORS.
 `code` is stable and is what clients react to; the web app maps it to a Vietnamese message.
 Unexpected errors return `500 INTERNAL_ERROR` without internal details; the stack trace is logged.
 
+### Authentication
+
+| Endpoint               | Purpose                                               |
+| ---------------------- | ----------------------------------------------------- |
+| `POST /auth/register`  | Create a customer account and sign in                 |
+| `POST /auth/login`     | Sign in with email and password                       |
+| `POST /auth/refresh`   | New access token from the refresh cookie (rotates it) |
+| `POST /auth/logout`    | Sign this browser out                                 |
+| `GET /me`, `PATCH /me` | Profile of the signed-in user; change name and phone  |
+| `PATCH /me/password`   | Change the password; other devices are signed out     |
+
+Protected endpoints expect `Authorization: Bearer <access token>`. The `/auth/*` endpoints use
+the refresh cookie and therefore also require an `Origin` listed in `APP_ORIGINS`. Swagger UI
+documents every status code with the exact error body. How sessions, rotation and roles work is
+described in [docs/authentication.md](docs/authentication.md).
+
 ## Getting started
 
 ### Prerequisites
@@ -142,21 +175,25 @@ PostgreSQL is published on port 5432 of your computer by default. If another Pos
 uses that port, pick a free one **before the first `pnpm db:up`**:
 `pnpm setup:env --db-port 5433`.
 
-| URL                                 | What             |
-| ----------------------------------- | ---------------- |
-| http://localhost:3000               | Web app          |
-| http://localhost:4000/api/v1/health | API health check |
-| http://localhost:4000/api/docs      | Swagger UI       |
+| URL                                 | What                                   |
+| ----------------------------------- | -------------------------------------- |
+| http://localhost:3000               | Web app                                |
+| http://localhost:3000/login         | Sign in (demo accounts below)          |
+| http://localhost:3000/register      | Create a customer account              |
+| http://localhost:3000/account       | Profile and password (signed-in users) |
+| http://localhost:3000/admin         | Admin area (staff and admins)          |
+| http://localhost:4000/api/v1/health | API health check                       |
+| http://localhost:4000/api/docs      | Swagger UI                             |
 
 ### Configuration
 
 Each app reads its own `.env` file; the committed `.env.example` files document every variable.
 
-| File            | Used by              | Main variables                                                                 |
-| --------------- | -------------------- | ------------------------------------------------------------------------------ |
-| `.env`          | `docker-compose.yml` | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT`           |
-| `apps/api/.env` | API, seed, e2e tests | `DATABASE_URL`, `TEST_DATABASE_URL`, `SEED_DEMO_PASSWORD`, `PORT`, `LOG_LEVEL` |
-| `apps/web/.env` | Web app              | `API_INTERNAL_URL`, `NEXT_TELEMETRY_DISABLED`                                  |
+| File            | Used by              | Main variables                                                                                                                    |
+| --------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `.env`          | `docker-compose.yml` | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT`                                                              |
+| `apps/api/.env` | API, seed, e2e tests | `DATABASE_URL`, `TEST_DATABASE_URL`, `SEED_DEMO_PASSWORD`, `JWT_ACCESS_SECRET`, `APP_ORIGINS`, `TRUST_PROXY`, `PORT`, `LOG_LEVEL` |
+| `apps/web/.env` | Web app              | `API_INTERNAL_URL`, `NEXT_TELEMETRY_DISABLED`                                                                                     |
 
 `TEST_DATABASE_URL` is used only by `pnpm test:e2e`. It must name a database ending in `_test`
 that differs from `DATABASE_URL`; the tests refuse to start otherwise. `NEXT_TELEMETRY_DISABLED=1`
@@ -167,8 +204,16 @@ turns off the anonymous usage data that Next.js otherwise sends during `next dev
 (`admin@courthub.test`, `staff@courthub.test`, `customer@courthub.test`); `pnpm setup:env`
 generates a random one. The seed refuses to run with `NODE_ENV=production`.
 
+`JWT_ACCESS_SECRET` signs the access tokens (at least 32 characters; `pnpm setup:env`
+generates one). `APP_ORIGINS` lists the web origins allowed to call the cookie endpoints
+`/api/v1/auth/*`. `TRUST_PROXY` says which proxies may report the client IP used by the rate
+limits; the default `loopback` fits the Next.js server forwarding `/api/*` on the same machine.
+
+After pulling a version that adds variables, `pnpm setup:env --add-missing` appends the new ones
+to your existing `.env` files (generating secrets where needed) without touching the others.
+
 The API validates its configuration at startup and refuses to start, listing every invalid
-variable, when something is missing or malformed.
+variable, when something is missing or malformed. Error messages never repeat a secret.
 
 ## Database
 
@@ -204,9 +249,9 @@ every push to `main` and on every pull request.
 
 | Module  | Scope                                                             | Status    |
 | ------- | ----------------------------------------------------------------- | --------- |
-| M1      | Project foundation                                                | In review |
-| M2      | Database schema, migrations and demo data                         | In review |
-| M3      | Authentication (JWT access + rotating refresh tokens) and roles   | Planned   |
+| M1      | Project foundation                                                | Done      |
+| M2      | Database schema, migrations and demo data                         | Done      |
+| M3      | Authentication (JWT access + rotating refresh tokens) and roles   | In review |
 | M4–M5   | Facility settings, courts, maintenance, pricing                   | Planned   |
 | M6–M8   | Booking engine, booking UI, front-desk operations, extra time     | Planned   |
 | M9      | CourtHub wallet, VNPay sandbox, combined payments, reconciliation | Planned   |

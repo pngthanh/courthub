@@ -64,15 +64,34 @@ Used by badges, alerts and, from M6, booking states.
 Built on shadcn/ui (copied into `apps/web/src/components/ui`, MIT licence) and adjusted to the
 tokens above.
 
-| Component | Variants                                                                                               |
-| --------- | ------------------------------------------------------------------------------------------------------ |
-| Button    | `default`, `outline`, `secondary`, `ghost`, `destructive`, `link`; sizes `sm`, `default`, `lg`, `icon` |
-| Badge     | `default`, `outline`, `neutral`, `success`, `warning`, `danger`, `info`                                |
-| Alert     | `default`, `warning`, `danger`                                                                         |
-| Card      | Header, title, description, action, content, footer                                                    |
-| Skeleton  | Loading placeholder; the container announces loading to screen readers                                 |
+| Component     | Variants                                                                                               |
+| ------------- | ------------------------------------------------------------------------------------------------------ |
+| Button        | `default`, `outline`, `secondary`, `ghost`, `destructive`, `link`; sizes `sm`, `default`, `lg`, `icon` |
+| Badge         | `default`, `outline`, `neutral`, `success`, `warning`, `danger`, `info`                                |
+| Alert         | `default`, `success`, `warning`, `danger`                                                              |
+| Card          | Header, title, description, action, content, footer                                                    |
+| Skeleton      | Loading placeholder; the container announces loading to screen readers                                 |
+| Input         | Text field, 40 px high; `aria-invalid` turns the border red; read-only fields use the muted surface    |
+| Label         | Field label (Radix), always visible: placeholders never replace labels                                 |
+| Form          | react-hook-form binding: links label, control, description and message through `id`/`aria-*`           |
+| PasswordInput | Input with a show/hide toggle (`aria-pressed`, Vietnamese label)                                       |
+| DropdownMenu  | Radix menu: arrow keys, Home/End, Escape, typeahead; used for the account menu                         |
+| FormAlert     | Message of a whole form: `role="alert"` for errors, `role="status"` for success                        |
+| SubmitButton  | Disabled with a spinner and a "Đang …" label while the request runs                                    |
 
-Forms, dialogs, tables and the booking grid are added with the modules that need them.
+Dialogs, tables and the booking grid are added with the modules that need them.
+
+### Forms
+
+- Validation runs in the browser with the same rules as the API (zod schemas next to the form),
+  first when a field is left, then on every change; the API checks everything again.
+- Field errors appear under the field in red and are announced through `aria-describedby`;
+  after a failed submit the focus moves to the first field to fix.
+- Errors that concern the whole form (wrong password, rate limit, network) appear in a
+  `FormAlert` above the fields, worded from the API error code, never from the API's English
+  message.
+- While a request runs, the fields (one `fieldset`) and the submit button are disabled, so a form
+  cannot be sent twice.
 
 ## Required states
 
