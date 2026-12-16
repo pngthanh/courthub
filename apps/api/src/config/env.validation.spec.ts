@@ -1,10 +1,18 @@
 import { LogLevel, NodeEnv, validateEnv } from './env.validation';
 
 const VALID_URL = 'postgresql://courthub:secret@localhost:5432/courthub?schema=public';
+const JWT_SECRET = 'k3y-for-unit-tests-only-0123456789abcdef';
+
+/** Variables without a default: the API does not start unless all of them are valid. */
+const REQUIRED = {
+  DATABASE_URL: VALID_URL,
+  JWT_ACCESS_SECRET: JWT_SECRET,
+  APP_ORIGINS: 'http://localhost:3000',
+};
 
 describe('validateEnv', () => {
-  it('applies defaults when only DATABASE_URL is given', () => {
-    const env = validateEnv({ DATABASE_URL: VALID_URL });
+  it('applies defaults when only the required variables are given', () => {
+    const env = validateEnv(REQUIRED);
 
     expect(env).toMatchObject({
       NODE_ENV: NodeEnv.Development,
@@ -12,13 +20,14 @@ describe('validateEnv', () => {
       DATABASE_URL: VALID_URL,
       LOG_LEVEL: LogLevel.Info,
       LOG_PRETTY: false,
+      TRUST_PROXY: 'loopback',
     });
     expect(env.SWAGGER_ENABLED).toBeUndefined();
   });
 
   it('converts string values from the environment', () => {
     const env = validateEnv({
-      DATABASE_URL: VALID_URL,
+      ...REQUIRED,
       NODE_ENV: 'production',
       PORT: '8080',
       LOG_PRETTY: 'true',
@@ -32,7 +41,7 @@ describe('validateEnv', () => {
   });
 
   it('ignores unrelated variables such as PATH', () => {
-    const env = validateEnv({ DATABASE_URL: VALID_URL, PATH: '/usr/bin' });
+    const env = validateEnv({ ...REQUIRED, PATH: '/usr/bin' });
 
     expect(env).not.toHaveProperty('PATH');
   });
@@ -75,17 +84,15 @@ describe('validateEnv', () => {
   });
 
   it.each([['0'], ['70000'], ['abc'], ['80.5']])('rejects PORT=%s', (port) => {
-    expect(() => validateEnv({ DATABASE_URL: VALID_URL, PORT: port })).toThrow(/PORT/);
+    expect(() => validateEnv({ ...REQUIRED, PORT: port })).toThrow(/PORT/);
   });
 
   it('rejects a misspelled boolean instead of treating it as false', () => {
-    expect(() => validateEnv({ DATABASE_URL: VALID_URL, SWAGGER_ENABLED: 'ture' })).toThrow(
-      /SWAGGER_ENABLED/,
-    );
+    expect(() => validateEnv({ ...REQUIRED, SWAGGER_ENABLED: 'ture' })).toThrow(/SWAGGER_ENABLED/);
   });
 
   it('rejects an unknown NODE_ENV', () => {
-    expect(() => validateEnv({ DATABASE_URL: VALID_URL, NODE_ENV: 'staging' })).toThrow(/NODE_ENV/);
+    expect(() => validateEnv({ ...REQUIRED, NODE_ENV: 'staging' })).toThrow(/NODE_ENV/);
   });
 
   it('lists every invalid variable at once', () => {
@@ -94,6 +101,49 @@ describe('validateEnv', () => {
     expect(error.message).toContain('PORT');
     expect(error.message).toContain('DATABASE_URL');
     expect(error.message).toContain('LOG_LEVEL');
+    expect(error.message).toContain('JWT_ACCESS_SECRET');
+    expect(error.message).toContain('APP_ORIGINS');
+  });
+
+  describe('authentication settings', () => {
+    it('refuses to start without JWT_ACCESS_SECRET or APP_ORIGINS', () => {
+      expect(() => validateEnv({ DATABASE_URL: VALID_URL, APP_ORIGINS: 'http://a.test' })).toThrow(
+        /JWT_ACCESS_SECRET/,
+      );
+      expect(() => validateEnv({ DATABASE_URL: VALID_URL, JWT_ACCESS_SECRET: JWT_SECRET })).toThrow(
+        /APP_ORIGINS/,
+      );
+    });
+
+    it('rejects a short JWT secret without printing it', () => {
+      const error = captureError(() =>
+        validateEnv({ ...REQUIRED, JWT_ACCESS_SECRET: 'short-k3y' }),
+      );
+
+      expect(error.message).toContain('JWT_ACCESS_SECRET must be at least 32 characters long');
+      expect(error.message).not.toContain('short-k3y');
+    });
+
+    it('rejects the example JWT secret from .env.example', () => {
+      expect(() =>
+        validateEnv({
+          ...REQUIRED,
+          JWT_ACCESS_SECRET: 'replace-with-a-random-string-of-at-least-32-characters',
+        }),
+      ).toThrow(/JWT_ACCESS_SECRET still has the example value/);
+    });
+
+    it('rejects an origin with a path', () => {
+      expect(() =>
+        validateEnv({ ...REQUIRED, APP_ORIGINS: 'http://localhost:3000/login' }),
+      ).toThrow(/APP_ORIGINS .*write the origin only/);
+    });
+
+    it('rejects TRUST_PROXY=true', () => {
+      expect(() => validateEnv({ ...REQUIRED, TRUST_PROXY: 'true' })).toThrow(
+        /TRUST_PROXY must not be "true"/,
+      );
+    });
   });
 });
 

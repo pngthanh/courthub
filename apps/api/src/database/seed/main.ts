@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { argon2id, hash } from 'argon2';
 import { PrismaClient } from '../../generated/prisma/client';
+import { PasswordHasher } from '../../modules/auth/password-hasher';
 import { seedDatabase, type SeedSummary } from './seed';
 import { readSeedEnvironment } from './seed-environment';
 
@@ -49,10 +49,12 @@ async function main(): Promise<void> {
       connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
     }),
   });
+  // Same hasher and parameters as the API, so demo accounts sign in without a rehash.
+  const hasher = new PasswordHasher();
   try {
     const summary = await seedDatabase(prisma, {
       demoPassword: env.demoPassword,
-      hashPassword: (password) => hash(password, { type: argon2id }),
+      hashPassword: (password) => hasher.hash(password),
     });
     printSummary(summary);
   } finally {

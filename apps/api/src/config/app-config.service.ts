@@ -1,6 +1,20 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { type EnvironmentVariables, type LogLevel, NodeEnv } from './env.validation';
+import {
+  parseOriginList,
+  parseTrustProxy,
+  type ParseResult,
+  type TrustProxySetting,
+} from './security-settings';
+
+/** The values were validated at startup, so a failure here is a programming error. */
+function unwrap<T>(result: ParseResult<T>, name: string): T {
+  if (!result.ok) {
+    throw new Error(`${name} ${result.reason}`);
+  }
+  return result.value;
+}
 
 /**
  * Typed, read-only access to the validated configuration.
@@ -37,5 +51,23 @@ export class AppConfigService {
   get swaggerEnabled(): boolean {
     const explicit = this.config.get('SWAGGER_ENABLED', { infer: true });
     return explicit ?? !this.isProduction;
+  }
+
+  get jwtAccessSecret(): string {
+    return this.config.get('JWT_ACCESS_SECRET', { infer: true });
+  }
+
+  /** Normalized list of allowed web origins, e.g. ["http://localhost:3000"]. */
+  get appOrigins(): string[] {
+    return unwrap(parseOriginList(this.config.get('APP_ORIGINS', { infer: true })), 'APP_ORIGINS');
+  }
+
+  get trustProxy(): TrustProxySetting {
+    return unwrap(parseTrustProxy(this.config.get('TRUST_PROXY', { infer: true })), 'TRUST_PROXY');
+  }
+
+  /** Cookies are marked Secure (HTTPS only) in production; local development runs on HTTP. */
+  get secureCookies(): boolean {
+    return this.isProduction;
   }
 }

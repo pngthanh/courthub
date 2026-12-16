@@ -55,6 +55,31 @@ export function getPostgresErrorCode(error: unknown): string | undefined {
   return undefined;
 }
 
+/**
+ * Name of the constraint or index a write violated, e.g. `users_email_key`.
+ *
+ * With the pg driver adapter Prisma reports it as `meta.driverAdapterError.cause.constraint.index`
+ * (checked against a real PostgreSQL in test/auth.e2e-spec.ts); the name is read from the
+ * PostgreSQL message as a fallback. Returns undefined for any other error.
+ */
+export function getViolatedConstraint(error: unknown): string | undefined {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError)) {
+    return undefined;
+  }
+  const adapterError = error.meta?.driverAdapterError;
+  if (!isRecord(adapterError) || !isRecord(adapterError.cause)) {
+    return undefined;
+  }
+  const { constraint, originalMessage } = adapterError.cause;
+  if (isRecord(constraint) && typeof constraint.index === 'string') {
+    return constraint.index;
+  }
+  if (typeof originalMessage === 'string') {
+    return /constraint "([^"]+)"/.exec(originalMessage)?.[1];
+  }
+  return undefined;
+}
+
 /** Errors after which running the whole transaction again is safe and likely to succeed. */
 export function isRetryableTransactionError(error: unknown): boolean {
   const code = getPostgresErrorCode(error);
