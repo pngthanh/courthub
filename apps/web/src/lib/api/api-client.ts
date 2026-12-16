@@ -37,8 +37,21 @@ async function readJson(response: Response, signal: AbortSignal | undefined): Pr
   }
 }
 
+export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+
+export interface ApiRequestOptions<T> {
+  method?: HttpMethod;
+  /** Sent as JSON. */
+  body?: unknown;
+  /** Checks the 2xx body; for 204 No Content it receives `undefined`. */
+  parse: ResponseParser<T>;
+  signal?: AbortSignal;
+  /** Sent as `Authorization: Bearer ...`. Use authorizedRequest, which also refreshes it. */
+  accessToken?: string;
+}
+
 /**
- * GET a JSON resource from the API.
+ * Calls the API and returns the checked body.
  *
  * On 2xx the body is checked by `parse` (see response-format.ts) and the typed result is returned.
  * Every failure rejects with an ApiError whose `code` is either the API's own error code or one
@@ -46,49 +59,76 @@ async function readJson(response: Response, signal: AbortSignal | undefined): Pr
  * cancelled through `signal`, before or after the headers arrived: its AbortError (or the reason
  * given to `abort()`) is passed through unchanged, because a cancelled request is not a failure
  * to report (TanStack Query cancels requests it no longer needs).
+ *
+ * Requests are same-origin (the /api rewrite), so the browser attaches the refresh cookie to
+ * /api/v1/auth/* on its own; page scripts never see that cookie.
  */
-export async function apiGet<T>(
-  path: string,
-  parse: ResponseParser<T>,
-  init?: { signal?: AbortSignal },
-): Promise<T> {
+export async function apiRequest<T>(path: string, options: ApiRequestOptions<T>): Promise<T> {
+  const { method = 'GET', body, parse, signal, accessToken } = options;
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (accessToken !== undefined) {
+    headers.Authorization = `Bearer ${accessToken}`;
+  }
+
   let response: Response;
   try {
     response = await fetch(`${API_BASE_PATH}${path}`, {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      credentials: 'same-origin',
       cache: 'no-store',
-      signal: init?.signal,
+      signal,
     });
   } catch (error) {
-    if (wasCancelled(error, init?.signal)) {
+    if (wasCancelled(error, signal)) {
       throw error;
     }
     throw new ApiError(0, ClientErrorCode.NetworkError, 'Network request failed');
   }
 
-  const body = await readJson(response, init?.signal);
-
-  if (response.ok) {
-    if (body === undefined) {
-      throw new ApiError(response.status, ClientErrorCode.UnexpectedResponse, 'Expected JSON');
-    }
-    try {
-      return parse(body);
-    } catch (error) {
-      // The reason names the field that failed; it is for developers and never shown to users.
-      const reason =
-        error instanceof ResponseFormatError ? error.message : 'Response could not be read';
-      throw new ApiError(response.status, ClientErrorCode.UnexpectedResponse, reason);
-    }
+  if (response.status === 204) {
+    return checked(parse, undefined, response.status);
   }
 
-  if (isApiErrorBody(body)) {
-    throw new ApiError(body.statusCode, body.code, body.message, body.requestId, body.details);
+  const data = await readJson(response, signal);
+
+  if (response.ok) {
+    if (data === undefined) {
+      throw new ApiError(response.status, ClientErrorCode.UnexpectedResponse, 'Expected JSON');
+    }
+    return checked(parse, data, response.status);
+  }
+
+  if (isApiErrorBody(data)) {
+    throw new ApiError(data.statusCode, data.code, data.message, data.requestId, data.details);
   }
 
   // A 5xx without the API error format comes from the Next.js proxy: the API did not answer.
   const code =
     response.status >= 500 ? ClientErrorCode.ApiUnreachable : ClientErrorCode.UnexpectedResponse;
   throw new ApiError(response.status, code, `Request failed with status ${response.status}`);
+}
+
+function checked<T>(parse: ResponseParser<T>, data: unknown, status: number): T {
+  try {
+    return parse(data);
+  } catch (error) {
+    // The reason names the field that failed; it is for developers and never shown to users.
+    const reason =
+      error instanceof ResponseFormatError ? error.message : 'Response could not be read';
+    throw new ApiError(status, ClientErrorCode.UnexpectedResponse, reason);
+  }
+}
+
+/** GET a JSON resource from the API (see apiRequest). */
+export function apiGet<T>(
+  path: string,
+  parse: ResponseParser<T>,
+  init?: { signal?: AbortSignal },
+): Promise<T> {
+  return apiRequest(path, { parse, signal: init?.signal });
 }
