@@ -18,6 +18,24 @@ export const ErrorCode = {
   InternalError: 'INTERNAL_ERROR',
   ServiceUnavailable: 'SERVICE_UNAVAILABLE',
   ServiceBusy: 'SERVICE_BUSY',
+
+  // Authentication and accounts (M3)
+  /** 401: wrong email or password (never says which one). */
+  InvalidCredentials: 'INVALID_CREDENTIALS',
+  /** 401: the access token was issued before a lock, role change or password change. */
+  TokenRevoked: 'TOKEN_REVOKED',
+  /** 401: a refresh token was used again after it had been rotated or revoked. */
+  RefreshTokenReused: 'REFRESH_TOKEN_REUSED',
+  /** 403: the account is locked. */
+  AccountLocked: 'ACCOUNT_LOCKED',
+  /** 403: a cookie endpoint (/auth/*) was called without an allowed Origin header. */
+  OriginNotAllowed: 'ORIGIN_NOT_ALLOWED',
+  /** 409: another account already uses this email. */
+  EmailTaken: 'EMAIL_TAKEN',
+  /** 409: another account already uses this phone number. */
+  PhoneTaken: 'PHONE_TAKEN',
+  /** 422: the current password given when changing it is wrong. */
+  CurrentPasswordIncorrect: 'CURRENT_PASSWORD_INCORRECT',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

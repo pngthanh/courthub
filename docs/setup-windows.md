@@ -85,11 +85,23 @@ pnpm setup:env                   # or: pnpm setup:env --db-port 5433
 ```
 
 This creates `.env`, `apps\api\.env` and `apps\web\.env` with a random local password, the chosen
-port in `POSTGRES_PORT`, matching `DATABASE_URL` and `TEST_DATABASE_URL` values, and a random
-`SEED_DEMO_PASSWORD` for the demo accounts. It never
+port in `POSTGRES_PORT`, matching `DATABASE_URL` and `TEST_DATABASE_URL` values, a random
+`SEED_DEMO_PASSWORD` for the demo accounts and a random `JWT_ACCESS_SECRET` that signs the
+sign-in tokens. It prints file names only, never a password or a secret, and it never
 overwrites an existing file. If the files already exist and you need another port, edit
 `POSTGRES_PORT` in `.env` and the port in both URLs of `apps\api\.env`, then run `pnpm db:up`
 again: Docker recreates the container with the new port and keeps the data volume.
+
+### Updating an existing checkout
+
+When a new version adds environment variables (M3 added `JWT_ACCESS_SECRET`, `APP_ORIGINS` and
+`TRUST_PROXY`), add them to your existing files without touching the values you already have:
+
+```powershell
+pnpm setup:env --add-missing
+```
+
+It lists the names it added (never the values) and leaves every existing line as it is.
 
 ## 4. Start the database
 
@@ -123,6 +135,9 @@ pnpm dev
   "Hoạt động" badges.
 - API health: http://localhost:4000/api/v1/health (or `curl.exe -i http://localhost:4000/api/v1/health`)
 - Swagger UI: http://localhost:4000/api/docs
+- Sign in: http://localhost:3000/login with a demo account (`customer@courthub.test`,
+  `staff@courthub.test` or `admin@courthub.test`, password `SEED_DEMO_PASSWORD` from
+  `apps\api\.env`). Customers land on the home page, staff and admins in the admin area.
 
 Stop with `Ctrl+C`. Stop the database with `pnpm db:down` (data is kept in the Docker volume).
 
@@ -143,6 +158,21 @@ and drops only that schema at the end, so two runs at the same time do not inter
 **`Invalid environment configuration: DATABASE_URL ...`** — run `pnpm setup:env`, or fix the
 variable named in the message. The message never repeats the URL itself, because it contains the
 password.
+
+**`Invalid environment configuration: JWT_ACCESS_SECRET ..., APP_ORIGINS ...`** — your
+`apps\api\.env` was created before M3. Run `pnpm setup:env --add-missing`, then start the API
+again. The API also refuses the example secret of `.env.example` and any secret shorter than 32
+characters.
+
+**Signing in answers "Yêu cầu không đến từ trang CourtHub nên đã bị chặn"
+(`403 ORIGIN_NOT_ALLOWED`)** — the page was opened from an address that is not in `APP_ORIGINS`
+(for example `http://127.0.0.1:3000` instead of `http://localhost:3000`). Open the web app at an
+address from that list, or add the address you use (scheme, host and port, no trailing slash)
+and restart the API.
+
+**"Bạn thao tác quá nhanh" (`429 RATE_LIMITED`) after a few sign-in attempts** — sign-in allows
+5 attempts per minute from one computer (sign-up 3). Wait one minute; the response header
+`Retry-After` says how many seconds.
 
 **`SEED_DEMO_PASSWORD is not set` when running `pnpm db:seed`** — your `apps\api\.env` was
 created before this variable existed. Add a line `SEED_DEMO_PASSWORD=` followed by a password you

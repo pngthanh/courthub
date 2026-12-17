@@ -15,6 +15,12 @@ import {
   validateSync,
 } from 'class-validator';
 import { parsePostgresUrl } from './postgres-url';
+import {
+  type ParseResult,
+  parseJwtSecret,
+  parseOriginList,
+  parseTrustProxy,
+} from './security-settings';
 
 export enum NodeEnv {
   Development = 'development',
@@ -69,6 +75,29 @@ class IsPostgresUrlConstraint implements ValidatorConstraintInterface {
   }
 }
 
+/** Wraps a parser from security-settings.ts; like the URL rule, its message never echoes the value. */
+function parserConstraint(name: string, parse: (value: string) => ParseResult<unknown>) {
+  @ValidatorConstraint({ name })
+  class ParserConstraint implements ValidatorConstraintInterface {
+    validate(value: unknown): boolean {
+      return typeof value === 'string' && parse(value).ok;
+    }
+
+    defaultMessage(args: ValidationArguments): string {
+      if (typeof args.value !== 'string') {
+        return `${args.property} must be a string`;
+      }
+      const result = parse(args.value);
+      return `${args.property} ${result.ok ? 'is invalid' : result.reason}`;
+    }
+  }
+  return ParserConstraint;
+}
+
+const IsJwtSecretConstraint = parserConstraint('isJwtSecret', parseJwtSecret);
+const IsOriginListConstraint = parserConstraint('isOriginList', parseOriginList);
+const IsTrustProxyConstraint = parserConstraint('isTrustProxy', parseTrustProxy);
+
 /**
  * The single source of truth for the API configuration.
  * Every variable the API reads must be declared here; anything else in process.env is ignored.
@@ -105,6 +134,24 @@ export class EnvironmentVariables {
   @Transform(toBoolean)
   @IsBoolean()
   SWAGGER_ENABLED?: boolean;
+
+  /** HMAC key that signs access tokens (HS256). Random, at least 32 characters, never shared. */
+  @Expose()
+  @IsString()
+  @Validate(IsJwtSecretConstraint)
+  JWT_ACCESS_SECRET!: string;
+
+  /** Web origins allowed to call /auth/* (comma-separated); checked against the Origin header. */
+  @Expose()
+  @IsString()
+  @Validate(IsOriginListConstraint)
+  APP_ORIGINS!: string;
+
+  /** Which proxies may set X-Forwarded-For (see parseTrustProxy). */
+  @Expose()
+  @IsString()
+  @Validate(IsTrustProxyConstraint)
+  TRUST_PROXY = 'loopback';
 }
 
 function describeErrors(errors: ValidationError[]): string {

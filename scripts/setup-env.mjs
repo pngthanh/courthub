@@ -2,12 +2,16 @@
 //
 //   pnpm setup:env                   # PostgreSQL published on port 5432 of this computer
 //   pnpm setup:env --db-port 5433    # when 5432 is already used by another PostgreSQL
+//   pnpm setup:env --add-missing     # after an update: add new variables to existing files
 //
-// - Never overwrites a file that already exists.
+// - Never overwrites a file that already exists, and never changes a value that is already set.
 // - Generates a random local database password and uses the same value in the root .env
 //   (read by docker-compose.yml) and in DATABASE_URL / TEST_DATABASE_URL of apps/api/.env.
-// - Generates a random password for the demo accounts of `pnpm db:seed` (SEED_DEMO_PASSWORD).
-// - Prints file names only, never a password.
+// - Generates a random password for the demo accounts of `pnpm db:seed` (SEED_DEMO_PASSWORD)
+//   and a random secret for the access tokens (JWT_ACCESS_SECRET).
+// - --add-missing appends the variables that a template has and the existing file lacks, with
+//   generated secrets where needed and the template value otherwise.
+// - Prints file and variable names only, never a password or a secret.
 // - Plain Node.js: works the same on Windows, macOS and Linux.
 
 import { randomBytes, randomInt } from 'node:crypto';
@@ -87,7 +91,68 @@ function demoPassword() {
   return `Demo-${randomInt(1000, 10000)}-${randomBytes(6).toString('base64url')}`;
 }
 
-const requestedPort = readDbPortOption(process.argv.slice(2));
+/** 48 random bytes as base64url: 64 characters, far above the 32-character minimum. */
+function jwtSecret() {
+  return randomBytes(48).toString('base64url');
+}
+
+/** Variables whose template value is a placeholder: each file gets its own random value. */
+const generators = {
+  SEED_DEMO_PASSWORD: demoPassword,
+  JWT_ACCESS_SECRET: jwtSecret,
+};
+
+/**
+ * Appends to `target` every variable of its template that the file does not define yet, with
+ * the comment lines that precede it in the template. Existing lines are left untouched.
+ */
+function addMissing(target) {
+  if (!existsSync(target)) {
+    console.log(`- ${display(target)} does not exist; run \`pnpm setup:env\` first`);
+    return;
+  }
+  const current = readFileSync(target, 'utf8');
+  const existing = parseEnv(current);
+  const eol = current.includes('\r\n') ? '\r\n' : '\n';
+
+  const additions = [];
+  const added = [];
+  let comments = [];
+  for (const line of readTemplate(target).split(/\r?\n/)) {
+    if (line.startsWith('#')) {
+      comments.push(line);
+      continue;
+    }
+    const match = /^([A-Z0-9_]+)=(.*)$/.exec(line);
+    if (match && !(match[1] in existing)) {
+      const [, key, templateValue] = match;
+      const value = generators[key]?.() ?? templateValue;
+      additions.push('', ...comments, `${key}=${value}`);
+      added.push(key);
+    }
+    comments = [];
+  }
+
+  if (added.length === 0) {
+    console.log(`- ${display(target)} already has every variable`);
+    return;
+  }
+  const separator = current === '' || current.endsWith('\n') ? '' : eol;
+  writeFileSync(target, current + separator + additions.join(eol) + eol);
+  console.log(`+ added to ${display(target)}: ${added.join(', ')}`);
+}
+
+const args = process.argv.slice(2);
+
+if (args.includes('--add-missing')) {
+  for (const target of Object.values(files)) {
+    addMissing(target);
+  }
+  console.log('\nRestart `pnpm dev` so the API reads the new values.');
+  process.exit(0);
+}
+
+const requestedPort = readDbPortOption(args);
 
 // 1. Root .env for docker compose, with a fresh random password (and the chosen port).
 let composeTemplate = setValue(
@@ -113,6 +178,7 @@ if (requestedPort !== undefined && db.POSTGRES_PORT !== requestedPort) {
 let apiContent = setValue(readTemplate(files.api), 'DATABASE_URL', postgresUrl(db, db.POSTGRES_DB));
 apiContent = setValue(apiContent, 'TEST_DATABASE_URL', postgresUrl(db, `${db.POSTGRES_DB}_test`));
 apiContent = setValue(apiContent, 'SEED_DEMO_PASSWORD', demoPassword());
+apiContent = setValue(apiContent, 'JWT_ACCESS_SECRET', jwtSecret());
 writeIfMissing(files.api, apiContent);
 
 // 3. Web .env (no secrets).

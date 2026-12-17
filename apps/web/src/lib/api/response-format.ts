@@ -41,3 +41,11 @@ export function isIsoUtcTimestamp(value: unknown): value is string {
   const time = Date.parse(value);
   return !Number.isNaN(time) && new Date(time).toISOString() === value;
 }
+
+/** For endpoints that answer 204 No Content. */
+export function parseNoContent(value: unknown): undefined {
+  if (value !== undefined) {
+    throw new ResponseFormatError('Expected no content');
+  }
+  return undefined;
+}

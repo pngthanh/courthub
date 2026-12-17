@@ -25,6 +25,17 @@ const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   INTERNAL_ERROR: DEFAULT_MESSAGE,
   SERVICE_UNAVAILABLE: 'Hệ thống đang tạm gián đoạn. Vui lòng thử lại sau ít phút.',
   SERVICE_BUSY: 'Hệ thống đang bận xử lý. Vui lòng thử lại.',
+
+  // Authentication and accounts (M3)
+  INVALID_CREDENTIALS: 'Email hoặc mật khẩu không đúng.',
+  TOKEN_REVOKED: 'Phiên đăng nhập đã thay đổi. Vui lòng đăng nhập lại.',
+  REFRESH_TOKEN_REUSED:
+    'Phiên đăng nhập đã bị thu hồi để bảo vệ tài khoản. Vui lòng đăng nhập lại.',
+  ACCOUNT_LOCKED: 'Tài khoản đã bị khóa. Vui lòng liên hệ quản lý sân để được hỗ trợ.',
+  ORIGIN_NOT_ALLOWED: 'Yêu cầu không đến từ trang CourtHub nên đã bị chặn.',
+  EMAIL_TAKEN: 'Email này đã được đăng ký.',
+  PHONE_TAKEN: 'Số điện thoại này đã được đăng ký.',
+  CURRENT_PASSWORD_INCORRECT: 'Mật khẩu hiện tại không đúng.',
 };
 
 export function getErrorMessage(code: string): string {

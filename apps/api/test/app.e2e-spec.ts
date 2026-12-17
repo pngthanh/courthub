@@ -158,12 +158,18 @@ describe('CourtHub API when PostgreSQL is unreachable (e2e)', () => {
   let app: NestExpressApplication;
 
   beforeAll(async () => {
-    // Same application, but pointed at a port where nothing listens.
+    // Same application, but pointed at a port where nothing listens. The other settings are
+    // what the application reads while starting (security headers, sessions).
     const unreachable: Partial<AppConfigService> = {
       databaseUrl: 'postgresql://courthub:wrong@127.0.0.1:1/courthub',
       logLevel: LogLevel.Silent,
       logPretty: false,
       swaggerEnabled: false,
+      isProduction: false,
+      trustProxy: ['loopback'],
+      jwtAccessSecret: 'unreachable-database-test-secret-0123456789',
+      appOrigins: ['http://localhost:3000'],
+      secureCookies: false,
     };
     app = await createApp((builder) =>
       builder.overrideProvider(AppConfigService).useValue(unreachable),

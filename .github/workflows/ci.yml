@@ -40,6 +40,9 @@ jobs:
       # The e2e tests read TEST_DATABASE_URL (a *_test database) and refuse to run against anything
       # else. The migration and seed steps set their own DATABASE_URL.
       TEST_DATABASE_URL: postgresql://courthub:courthub_ci@localhost:5432/courthub_test?schema=public
+      # Only signs tokens of this throw-away job; never used anywhere else.
+      JWT_ACCESS_SECRET: ci-only-jwt-secret-not-used-anywhere-else-7f3a
+      APP_ORIGINS: http://localhost:3000
       API_INTERNAL_URL: http://localhost:4000
       NEXT_TELEMETRY_DISABLED: '1'
 

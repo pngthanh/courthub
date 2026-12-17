@@ -1,6 +1,6 @@
 import { CalendarCheck, ChartColumn, Wallet } from 'lucide-react';
-import { Logo } from '@/components/brand/logo';
-import { Badge } from '@/components/ui/badge';
+import { SiteFooter } from '@/components/layout/site-footer';
+import { SiteHeader } from '@/components/layout/site-header';
 import { SystemStatusCard } from '@/features/system-status/system-status-card';
 
 /**
@@ -28,12 +28,7 @@ const PLANNED_CAPABILITIES = [
 export default function HomePage() {
   return (
     <>
-      <header className="border-b bg-card">
-        <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-4 sm:px-6">
-          <Logo />
-          <Badge variant="outline">Bản phát triển</Badge>
-        </div>
-      </header>
+      <SiteHeader />
 
       <main id="main-content" className="flex-1">
         <div className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-12 sm:px-6 lg:grid-cols-2 lg:items-start lg:gap-16 lg:py-20">
@@ -76,11 +71,7 @@ export default function HomePage() {
         </div>
       </main>
 
-      <footer className="border-t bg-card">
-        <div className="mx-auto w-full max-w-6xl px-4 py-6 text-sm text-muted-foreground sm:px-6">
-          CourtHub · Dự án cá nhân, không xử lý giao dịch tiền thật.
-        </div>
-      </footer>
+      <SiteFooter />
     </>
   );
 }

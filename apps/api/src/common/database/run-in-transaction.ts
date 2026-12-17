@@ -1,8 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { HttpStatus } from '@nestjs/common';
 import { Prisma, type PrismaClient } from '../../generated/prisma/client';
-import { AppException } from '../errors/app.exception';
-import { ErrorCode } from '../errors/error-code';
+import { CommonErrors } from '../errors/common-errors';
+import { toException } from '../errors/error-definition';
 import {
   getPostgresErrorCode,
   isRetryableTransactionError,
@@ -84,11 +83,7 @@ export async function runInTransaction<T>(
         continue;
       }
       if (retryable || getPostgresErrorCode(error) === PostgresErrorCode.LockNotAvailable) {
-        throw new AppException(
-          ErrorCode.ServiceBusy,
-          'The resource is busy, please try again',
-          HttpStatus.SERVICE_UNAVAILABLE,
-        );
+        throw toException(CommonErrors.serviceBusy);
       }
       throw error;
     }
