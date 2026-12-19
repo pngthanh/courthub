@@ -4,16 +4,27 @@ CourtHub is a booking and facility management system for badminton courts. Playe
 for a court in a few steps. Staff run the front desk from a live schedule grid, and owners follow
 revenue and court utilization.
 
-> **Status:** under active development. The project foundation (M1), the database schema (M2)
-> and accounts with sign-in and roles (M3) exist today: there is no booking, payment or reporting
-> feature yet. Those are built module by module; see the [roadmap](#roadmap). By design, CourtHub
+> **Status:** under active development. The project foundation (M1), the database schema (M2),
+> accounts with sign-in and roles (M3) and user management with facility settings (M4) exist
+> today: there is no booking, payment or reporting feature yet. Those are built module by module; see the [roadmap](#roadmap). By design, CourtHub
 > will never process real money: online payments are planned against the VNPay **sandbox** and a
 > demo wallet.
 
-## What works today (M1–M3)
+## What works today (M1–M4)
 
+- **User management (M4).** Admins list and search every account (email, name or phone; role and
+  status filters; stable paging), create staff accounts, change roles and lock or unlock
+  accounts, each after a confirmation. There is always at least one active admin, even when two
+  admins demote each other at the same moment, and nobody can lock or demote themselves. A role
+  change takes effect on the user's next request; locking ends every session at once and keeps
+  the account's bookings. Staff and admins can look a customer up by full phone number.
+- **Facility settings (M4).** Admins edit the facility's name, contact, opening hours and booking
+  rules within fixed limits. A change of opening hours is refused, with the list of bookings in
+  the way, while future bookings would fall outside the new hours, and refused while the price
+  table does not cover them; existing bookings are never changed. Two admins saving the same form
+  cannot overwrite each other. Details in [docs/administration.md](docs/administration.md).
 - **Accounts and sign-in (M3).** Customers create an account and sign in with email and password;
-  staff and admin accounts come from the seed (admin management arrives with M4). A reload keeps
+  admins create staff accounts (M4), and the seed adds one account per role. A reload keeps
   the user signed in, every tab of the browser signs out together, and each role lands on its own
   home: customers on the site, staff and admins in the admin area.
 - **Sessions built to resist token theft.** Short-lived access tokens (15 minutes) kept in memory
@@ -98,7 +109,8 @@ courthub/
 │       └── src/
 │           ├── app/          routes, layout, design tokens (globals.css)
 │           ├── components/   ui/ (shadcn/ui based), brand/, layout/, auth/, providers/
-│           ├── features/     feature code: auth, account, admin, system-status
+│           ├── features/     feature code: auth, account, admin, admin-users,
+│           │                 facility-settings, system-status
 │           └── lib/          API client, session (auth/), forms, error messages, formatting
 ├── docker/postgres/initdb/   creates the test database when the data volume is new
 ├── docs/                     database, design system and setup guides
@@ -146,6 +158,22 @@ Protected endpoints expect `Authorization: Bearer <access token>`. The `/auth/*`
 the refresh cookie and therefore also require an `Origin` listed in `APP_ORIGINS`. Swagger UI
 documents every status code with the exact error body. How sessions, rotation and roles work is
 described in [docs/authentication.md](docs/authentication.md).
+
+### Administration
+
+| Endpoint                        | Roles        | Purpose                                     |
+| ------------------------------- | ------------ | ------------------------------------------- |
+| `GET /admin/users`              | Admin        | List accounts: `q`, `role`, `status`, pages |
+| `GET /admin/users/:id`          | Admin        | One account                                 |
+| `POST /admin/users`             | Admin        | Create a staff account                      |
+| `PATCH /admin/users/:id/role`   | Admin        | Change the role                             |
+| `PATCH /admin/users/:id/status` | Admin        | Lock or unlock                              |
+| `GET /admin/customers?phone=`   | Staff, Admin | Find a customer by full phone number        |
+| `GET /admin/settings`           | Admin        | Facility settings                           |
+| `PATCH /admin/settings`         | Admin        | Change facility settings                    |
+
+Rules, error codes, locking and concurrency are described in
+[docs/administration.md](docs/administration.md).
 
 ## Getting started
 
@@ -251,8 +279,9 @@ every push to `main` and on every pull request.
 | ------- | ----------------------------------------------------------------- | --------- |
 | M1      | Project foundation                                                | Done      |
 | M2      | Database schema, migrations and demo data                         | Done      |
-| M3      | Authentication (JWT access + rotating refresh tokens) and roles   | In review |
-| M4–M5   | Facility settings, courts, maintenance, pricing                   | Planned   |
+| M3      | Authentication (JWT access + rotating refresh tokens) and roles   | Done      |
+| M4      | User management, customer lookup and facility settings            | In review |
+| M5      | Courts, maintenance, price table, holidays and price quotes       | Planned   |
 | M6–M8   | Booking engine, booking UI, front-desk operations, extra time     | Planned   |
 | M9      | CourtHub wallet, VNPay sandbox, combined payments, reconciliation | Planned   |
 | M10     | Reports                                                           | Planned   |

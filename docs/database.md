@@ -162,6 +162,12 @@ Tables for the wallet and the VNPay sandbox payments arrive later, in their own 
   Only a user's refresh tokens and idempotency keys go with the user (`CASCADE`). Courts and
   accounts are deactivated, never deleted, once they have history.
 
+- **Row locks:** writers take row locks in one global order — idempotency key, settings row,
+  user rows, court, booking, by id within a type — so two transactions never wait for each other
+  in a circle. Which module locks what is listed in
+  [administration.md](administration.md#lock-contract-for-later-modules) (settings and users,
+  M4) and [authentication.md](authentication.md#locks-and-time) (sessions, M3).
+
 ## Rules enforced by the database
 
 ### No double booking

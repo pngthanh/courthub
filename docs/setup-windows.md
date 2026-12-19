@@ -103,6 +103,9 @@ pnpm setup:env --add-missing
 
 It lists the names it added (never the values) and leaves every existing line as it is.
 
+M4 adds no environment variable and no migration: after `pnpm install`, `pnpm db:status` must
+still report the two M2 migrations as applied and nothing pending.
+
 ## 4. Start the database
 
 ```powershell

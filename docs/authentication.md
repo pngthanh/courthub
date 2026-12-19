@@ -75,7 +75,9 @@ Every transaction that issues or revokes tokens takes its locks in one order, wh
 deadlocks between them:
 
 1. the user row: `FOR SHARE` for login, refresh and logout (they do not block each other);
-   `FOR NO KEY UPDATE` for a password change (and, from M4, lock and role change);
+   `FOR NO KEY UPDATE` for a password change and, from M4, for the target of a lock or role
+   change (which first locks the active admin rows, see
+   [administration.md](administration.md#at-least-one-active-admin-br-31-t-authz-03));
 2. then the token row, `FOR UPDATE`: two requests with the same token queue up, and the second
    sees what the first did.
 
@@ -146,8 +148,11 @@ never chooses whose data it reads.
 - `BroadcastChannel` tells the other tabs about a sign-in or sign-out (the event only, never a
   token), so signing out in one tab signs out all of them.
 - `RequireAuth` shows a page only to signed-in users with an allowed role: visitors go to
-  `/login?next=…`, customers who open `/admin` go to `/`. This shapes navigation only; the API
-  checks every request again.
+  `/login?next=…`, customers who open `/admin` go to `/`, staff who open an admin-only page (M4)
+  go to `/admin`. This shapes navigation only; the API checks every request again.
+- When a tab comes back into view, `recheckSession()` asks `GET /me` (at most every 30 seconds),
+  so a role change or a lock made by an admin from another device shows without waiting for the
+  next API call (M4, see [administration.md](administration.md)).
 - The `next` parameter is followed only for paths on this site (open-redirect protection).
 
 ## Configuration
@@ -168,8 +173,11 @@ variables to existing files.
   instances would need a shared store (for example Redis) for `@nestjs/throttler`.
 - Not in M3 (not in the specification): a list of active sessions with remote sign-out, password
   reset by email, email verification, two-factor authentication.
-- Locking accounts and changing roles are admin features of M4; their effect on sessions is
-  already enforced and tested here.
+- Locking accounts and changing roles are admin features of M4
+  ([administration.md](administration.md)); M3's session rules give them their effect.
+- A sign-in that verified the password just before an admin changed the role or locked the
+  account answers 401 `INVALID_CREDENTIALS` (the `token_version` it read is no longer current);
+  signing in again works, or answers 403 `ACCOUNT_LOCKED`.
 
 ## Tests
 
