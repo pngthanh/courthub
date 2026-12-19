@@ -63,6 +63,15 @@ export const STAFF = {
   role: 'STAFF',
 } as const;
 
+export const ADMIN = {
+  ...CUSTOMER,
+  id: '8b3c4d5e-0d6b-4c55-9a64-0b1f3f0a2b13',
+  email: 'admin@example.com',
+  fullName: 'Trần Quản Trị',
+  phone: '0900000001',
+  role: 'ADMIN',
+} as const;
+
 /** A reply that the test releases later, to observe the app while a request is pending. */
 export function deferredReply(): {
   promise: Promise<FakeReply>;
@@ -105,7 +114,10 @@ export class FakeApi {
         body: typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined,
       };
       this.calls.push(call);
-      const handler = this.handlers.get(`${call.method} ${call.path}`);
+      // An exact route ("GET /admin/users?page=2") wins over the route without its query string.
+      const handler =
+        this.handlers.get(`${call.method} ${call.path}`) ??
+        this.handlers.get(`${call.method} ${call.path.split('?')[0] ?? ''}`);
       if (handler === undefined) {
         return fakeResponse(apiError(404, 'NOT_FOUND')) as unknown as Response;
       }

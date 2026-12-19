@@ -42,10 +42,22 @@ describe('navigation by role', () => {
     expect(canVisit('/admin', Role.Staff)).toBe(true);
   });
 
+  it('keeps staff out of user management and settings (M4), not out of the lookup', () => {
+    expect(canVisit('/admin/users', Role.Staff)).toBe(false);
+    expect(canVisit('/admin/users/new', Role.Staff)).toBe(false);
+    expect(canVisit('/admin/settings?tab=1', Role.Staff)).toBe(false);
+    expect(canVisit('/admin/customers', Role.Staff)).toBe(true);
+    expect(canVisit('/admin/users-guide', Role.Staff)).toBe(true);
+    expect(canVisit('/admin/users', Role.Admin)).toBe(true);
+    expect(canVisit('/admin/settings', Role.Admin)).toBe(true);
+  });
+
   it.each([
     ['/account', Role.Customer, '/account'],
     ['/admin', Role.Customer, '/'],
     ['/admin', Role.Staff, '/admin'],
+    ['/admin/settings', Role.Staff, '/admin'],
+    ['/admin/settings', Role.Admin, '/admin/settings'],
     [null, Role.Admin, '/admin'],
     ['//evil.example', Role.Customer, '/'],
   ] as const)('after sign-in, next=%j as %s goes to %s', (next, role, expected) => {

@@ -19,18 +19,44 @@ export function isRole(value: unknown): value is Role {
 
 export const ADMIN_AREA_PATH = '/admin';
 
+/** Pages of the admin area (M4). Later modules add theirs here. */
+export const AdminPath = {
+  Overview: ADMIN_AREA_PATH,
+  Users: '/admin/users',
+  NewStaff: '/admin/users/new',
+  Settings: '/admin/settings',
+  Customers: '/admin/customers',
+} as const;
+
+/** Admin pages staff may not open; everything else in the admin area is for staff and admins. */
+const ADMIN_ONLY_PATHS: readonly string[] = [AdminPath.Users, AdminPath.Settings];
+
+function isUnder(path: string, base: string): boolean {
+  return path === base || path.startsWith(`${base}/`);
+}
+
 /** Where a role lands after signing in: customers on the public site, staff in the admin area. */
 export function homePathFor(role: Role): string {
   return role === Role.Customer ? '/' : ADMIN_AREA_PATH;
 }
 
 export function isAdminAreaPath(path: string): boolean {
-  return path === ADMIN_AREA_PATH || path.startsWith(`${ADMIN_AREA_PATH}/`);
+  return isUnder(path, ADMIN_AREA_PATH);
 }
 
-/** Navigation rule only: the API checks every request again with the role in the database. */
+/**
+ * Navigation rule only: the API checks every request again with the role in the database.
+ * Customers stay out of the admin area; staff see it without user management and settings.
+ */
 export function canVisit(path: string, role: Role): boolean {
-  return !isAdminAreaPath(path) || role !== Role.Customer;
+  const pathname = path.split(/[?#]/)[0] ?? path;
+  if (!isAdminAreaPath(pathname)) {
+    return true;
+  }
+  if (role === Role.Customer) {
+    return false;
+  }
+  return role === Role.Admin || !ADMIN_ONLY_PATHS.some((base) => isUnder(pathname, base));
 }
 
 function hasControlCharacter(value: string): boolean {

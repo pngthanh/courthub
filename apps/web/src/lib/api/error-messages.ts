@@ -36,6 +36,15 @@ const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   EMAIL_TAKEN: 'Email này đã được đăng ký.',
   PHONE_TAKEN: 'Số điện thoại này đã được đăng ký.',
   CURRENT_PASSWORD_INCORRECT: 'Mật khẩu hiện tại không đúng.',
+
+  // User management and facility settings (M4)
+  LAST_ADMIN:
+    'Không thể thực hiện vì hệ thống phải luôn còn ít nhất một quản trị viên đang hoạt động.',
+  SELF_ACTION_NOT_ALLOWED: 'Bạn không thể tự khóa hoặc tự đổi vai trò của chính mình.',
+  OPENING_HOURS_CONFLICT:
+    'Giờ mở cửa mới làm một số lịch đặt sắp tới nằm ngoài giờ hoạt động. Hãy dời hoặc hủy các lịch đó trước.',
+  PRICE_TABLE_INCOMPLETE:
+    'Bảng giá chưa có giá cho toàn bộ giờ mở cửa mới. Hãy cập nhật bảng giá trước khi đổi giờ.',
 };
 
 export function getErrorMessage(code: string): string {
