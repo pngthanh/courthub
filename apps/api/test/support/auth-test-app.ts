@@ -1,6 +1,7 @@
 import type { Type } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
+import type { Client } from 'pg';
 import request from 'supertest';
 import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/bootstrap/configure-app';
@@ -26,6 +27,11 @@ export interface AuthTestApp {
   prisma: PrismaClient;
   /** First entry of APP_ORIGINS: what the browser sends from the web app. */
   origin: string;
+  /**
+   * A separate connection to the run schema, for tests that hold row locks in their own
+   * transaction while requests wait for them. The caller closes it with `end()`.
+   */
+  connect: () => Promise<Client>;
   close: () => Promise<void>;
 }
 
@@ -53,6 +59,7 @@ export async function createAuthTestApp(
       app,
       prisma,
       origin,
+      connect: () => schema.connect(),
       close: async () => {
         await app.close();
         await prisma.$disconnect();

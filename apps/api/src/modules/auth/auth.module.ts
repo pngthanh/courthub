@@ -49,5 +49,7 @@ import { RefreshTokenRepository } from './refresh-token.repository';
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],
+  // User administration (M4) hashes staff passwords and revokes sessions of locked accounts.
+  exports: [PasswordHasher, RefreshTokenRepository],
 })
 export class AuthModule {}
