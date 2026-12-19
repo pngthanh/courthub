@@ -19,6 +19,25 @@ export const USER_AUTH_STATE_SELECT = {
   tokenVersion: true,
 } as const;
 
+/** What the admin user management shows: profile, status and last change. Never the hash or the
+ * token version. */
+export const ADMIN_USER_SELECT = {
+  ...USER_PROFILE_SELECT,
+  status: true,
+  updatedAt: true,
+} as const;
+
+export interface AdminUserRecord {
+  id: string;
+  email: string;
+  fullName: string;
+  phone: string;
+  role: Role;
+  status: UserStatus;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface UserAuthState extends AuthenticatedUser {
   status: UserStatus;
   tokenVersion: number;

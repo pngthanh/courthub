@@ -4,7 +4,9 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { LoggingModule } from './common/logging/logging.module';
 import { createValidationPipe } from './common/validation/create-validation-pipe';
 import { AppConfigModule } from './config/app-config.module';
+import { AdminUsersModule } from './modules/admin-users/admin-users.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { FacilitySettingsModule } from './modules/facility-settings/facility-settings.module';
 import { HealthModule } from './modules/health/health.module';
 import { UsersModule } from './modules/users/users.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -18,7 +20,16 @@ import { PrismaModule } from './prisma/prisma.module';
  * from AppModule behave exactly like the running application.
  */
 @Module({
-  imports: [AppConfigModule, LoggingModule, PrismaModule, HealthModule, UsersModule, AuthModule],
+  imports: [
+    AppConfigModule,
+    LoggingModule,
+    PrismaModule,
+    HealthModule,
+    UsersModule,
+    AuthModule,
+    AdminUsersModule,
+    FacilitySettingsModule,
+  ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
     { provide: APP_PIPE, useFactory: createValidationPipe },

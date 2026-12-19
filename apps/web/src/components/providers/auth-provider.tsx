@@ -12,6 +12,7 @@ import {
 } from 'react';
 import * as authApi from '@/features/auth/auth-api';
 import { announceAuthEvent, listenToAuthEvents } from '@/lib/auth/auth-channel';
+import { recheckSession } from '@/lib/auth/session-recheck';
 import { refreshSession } from '@/lib/auth/session-refresh';
 import {
   endSession,
@@ -48,10 +49,27 @@ function restoreSession(): void {
 
 /**
  * Owns the session of this tab: restores it once when the app starts (a reload keeps the user
- * signed in), keeps tabs in sync, and offers the sign-in and sign-out actions.
+ * signed in), keeps tabs in sync, checks the user again when the tab comes back into view (an
+ * Admin may have changed the role or locked the account), and offers the sign-in and sign-out
+ * actions.
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
+
+  useEffect(() => {
+    // Back in view after a while: an Admin may have changed this account's role or locked it.
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void recheckSession();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+  }, []);
 
   useEffect(() => {
     restoreSession();

@@ -48,6 +48,9 @@ const existingPassword = z
   .min(1, 'Vui lòng nhập mật khẩu.')
   .max(PASSWORD_MAX_LENGTH, `Mật khẩu tối đa ${PASSWORD_MAX_LENGTH} ký tự.`);
 
+/** Field rules shared with other account forms (the staff account form of M4). */
+export const accountFields = { email, phone, fullName, newPassword };
+
 export const PASSWORD_HINT = `Ít nhất ${PASSWORD_MIN_LENGTH} ký tự, gồm cả chữ cái và chữ số.`;
 
 export const loginSchema = z.object({ email, password: existingPassword });

@@ -36,6 +36,16 @@ export const ErrorCode = {
   PhoneTaken: 'PHONE_TAKEN',
   /** 422: the current password given when changing it is wrong. */
   CurrentPasswordIncorrect: 'CURRENT_PASSWORD_INCORRECT',
+
+  // User management and facility settings (M4)
+  /** 422: the change would leave no active Admin (BR-31). */
+  LastAdmin: 'LAST_ADMIN',
+  /** 422: an Admin tried to lock their own account or change their own role (BR-31). */
+  SelfActionNotAllowed: 'SELF_ACTION_NOT_ALLOWED',
+  /** 409: new opening hours would leave future bookings outside them (BR-34). */
+  OpeningHoursConflict: 'OPENING_HOURS_CONFLICT',
+  /** 422: new opening hours are not fully covered by the price table of every day type (BR-34). */
+  PriceTableIncomplete: 'PRICE_TABLE_INCOMPLETE',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

@@ -76,10 +76,24 @@ tokens above.
 | Form          | react-hook-form binding: links label, control, description and message through `id`/`aria-*`           |
 | PasswordInput | Input with a show/hide toggle (`aria-pressed`, Vietnamese label)                                       |
 | DropdownMenu  | Radix menu: arrow keys, Home/End, Escape, typeahead; used for the account menu                         |
+| AlertDialog   | Radix confirmation dialog: focus trapped, Escape and Cancel close it, focus back on the trigger (M4)   |
+| NativeSelect  | Styled native `<select>`: keyboard, screen readers and the phone's picker for free (M4)                |
 | FormAlert     | Message of a whole form: `role="alert"` for errors, `role="status"` for success                        |
 | SubmitButton  | Disabled with a spinner and a "Đang …" label while the request runs                                    |
 
-Dialogs, tables and the booking grid are added with the modules that need them.
+The booking grid is added with the module that needs it.
+
+### Admin area (M4)
+
+- Navigation: a row of tabs that scrolls sideways on phones, a sidebar from 1024 px; links a
+  role cannot use are not shown.
+- Lists: a table from 768 px (`<caption>`, `<th scope="col">`), the same rows as cards below it,
+  so no page scrolls sideways on a phone. Filters live in the address, so a reload or the Back
+  button shows the same list.
+- Actions that change another person's access (role, lock, unlock) and changes of opening hours
+  ask for confirmation in an AlertDialog that says what will happen. The dialog stays open while
+  the request runs, the confirm button is disabled meanwhile, and a refusal is shown inside it.
+- Status is always written: "Đang hoạt động", "Đã khóa", role names, booking statuses.
 
 ### Forms
 
@@ -106,5 +120,5 @@ error code, plus the request id when available) and **success** feedback for act
 - Icons are decorative (`aria-hidden`) unless they are the only content of a control, in which
   case the control has an accessible name.
 - Live regions (`aria-live="polite"`) announce asynchronous status changes.
-- Before a module is accepted, its pages are checked at 390px (phone), 768px (tablet) and
-  1366px (laptop) widths.
+- Before a module is accepted, its pages are checked at 360px (phone), 768px (tablet) and
+  1366px (laptop) widths, without horizontal scrolling.

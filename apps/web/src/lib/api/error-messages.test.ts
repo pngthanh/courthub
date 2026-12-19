@@ -20,3 +20,14 @@ describe('getErrorMessage', () => {
     );
   });
 });
+
+describe('messages of user management and settings (M4)', () => {
+  it.each([
+    ['LAST_ADMIN', /ít nhất một quản trị viên/],
+    ['SELF_ACTION_NOT_ALLOWED', /chính mình/],
+    ['OPENING_HOURS_CONFLICT', /lịch đặt/],
+    ['PRICE_TABLE_INCOMPLETE', /bảng giá/i],
+  ])('has a specific text for %s', (code, text) => {
+    expect(getErrorMessage(code)).toMatch(text);
+  });
+});
