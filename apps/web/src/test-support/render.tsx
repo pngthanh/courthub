@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, waitFor } from '@testing-library/react';
+import { act, render, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { AuthProvider } from '@/components/providers/auth-provider';
 import { getSessionSnapshot } from '@/lib/auth/session-store';
@@ -28,4 +28,16 @@ export async function renderSettled(ui: ReactElement) {
     expect(getSessionSnapshot().status).not.toBe('loading');
   });
   return rendered;
+}
+
+/**
+ * Reads again everything on the page, as TanStack Query does by itself when the network returns
+ * or the window gets the focus, and waits until the page shows the outcome.
+ */
+export async function refreshInBackground(queryClient: QueryClient): Promise<void> {
+  await act(async () => {
+    await queryClient.refetchQueries();
+    // The results are handed to the components in a timer, not in the promise.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
 }

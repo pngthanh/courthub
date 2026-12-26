@@ -7,7 +7,7 @@ import { useSession } from '@/components/providers/auth-provider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ADMIN_AREA_PATH, isAdminAreaPath, loginPathFor, Role } from '@/lib/auth/roles';
+import { ADMIN_AREA_PATH, isAdminAreaPath, loginPathFor, QUOTE_PATH, Role } from '@/lib/auth/roles';
 import { cn } from '@/lib/utils';
 import { UserMenu } from './user-menu';
 
@@ -33,6 +33,19 @@ export function SiteHeader() {
         </div>
 
         <nav aria-label="Điều hướng chính" className="flex items-center gap-1 sm:gap-2">
+          {!canManage && (
+            // Customers and visitors (who sign in first): staff use the quote of the admin area.
+            <Link
+              href={QUOTE_PATH}
+              aria-current={pathname === QUOTE_PATH ? 'page' : undefined}
+              className={cn(
+                'inline-flex h-9 items-center rounded-md px-2 text-sm font-medium whitespace-nowrap outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring sm:px-3',
+                pathname === QUOTE_PATH && 'bg-accent text-accent-foreground',
+              )}
+            >
+              Xem giá
+            </Link>
+          )}
           {canManage && (
             <Link
               href={ADMIN_AREA_PATH}

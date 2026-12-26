@@ -23,7 +23,17 @@ describe('AdminNav', () => {
     navigation.reset('/admin/users/123');
     new FakeApi().on('POST /auth/refresh', sessionReply(ADMIN));
     await renderSettled(<AdminNav />);
-    expect(links()).toEqual(['Tổng quan', 'Người dùng', 'Tra cứu khách hàng', 'Cấu hình cơ sở']);
+    expect(links()).toEqual([
+      'Tổng quan',
+      'Sân',
+      'Bảo trì',
+      'Bảng giá',
+      'Ngày lễ',
+      'Xem giá',
+      'Người dùng',
+      'Tra cứu khách hàng',
+      'Cấu hình cơ sở',
+    ]);
     expect(screen.getByRole('link', { name: 'Người dùng' })).toHaveAttribute(
       'aria-current',
       'page',
@@ -31,10 +41,17 @@ describe('AdminNav', () => {
     expect(screen.getByRole('link', { name: 'Tổng quan' })).not.toHaveAttribute('aria-current');
   });
 
-  it('hides user management and settings from staff', async () => {
+  it('hides user management, settings, prices and holidays from staff', async () => {
     navigation.reset('/admin');
     new FakeApi().on('POST /auth/refresh', sessionReply(STAFF));
     await renderSettled(<AdminNav />);
-    expect(links()).toEqual(['Tổng quan', 'Tra cứu khách hàng']);
+    expect(links()).toEqual(['Tổng quan', 'Sân', 'Bảo trì', 'Xem giá', 'Tra cứu khách hàng']);
+  });
+
+  it('marks a court page as part of the courts section', async () => {
+    navigation.reset('/admin/courts/8b3c4d5e-0d6b-4c55-9a64-0b1f3f0a2b13');
+    new FakeApi().on('POST /auth/refresh', sessionReply(STAFF));
+    await renderSettled(<AdminNav />);
+    expect(screen.getByRole('link', { name: 'Sân' })).toHaveAttribute('aria-current', 'page');
   });
 });

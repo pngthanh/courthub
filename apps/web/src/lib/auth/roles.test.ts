@@ -64,6 +64,19 @@ describe('navigation by role', () => {
     expect(postSignInPath(next, role)).toBe(expected);
   });
 
+  it('lets staff read courts, maintenance and quotes, but not prices, holidays or new courts (M5)', () => {
+    expect(canVisit('/admin/courts', Role.Staff)).toBe(true);
+    expect(canVisit('/admin/courts/8b3c4d5e-0d6b-4c55-9a64-0b1f3f0a2b13', Role.Staff)).toBe(true);
+    expect(canVisit('/admin/maintenance?state=SCHEDULED', Role.Staff)).toBe(true);
+    expect(canVisit('/admin/quote', Role.Staff)).toBe(true);
+    expect(canVisit('/admin/courts/new', Role.Staff)).toBe(false);
+    expect(canVisit('/admin/prices', Role.Staff)).toBe(false);
+    expect(canVisit('/admin/holidays?year=2027', Role.Staff)).toBe(false);
+    expect(canVisit('/admin/prices', Role.Admin)).toBe(true);
+    expect(canVisit('/admin/courts', Role.Customer)).toBe(false);
+    expect(canVisit('/quote', Role.Customer)).toBe(true);
+  });
+
   it('builds login links that come back to the page', () => {
     expect(loginPathFor('/account')).toBe('/login?next=%2Faccount');
     expect(loginPathFor('/')).toBe('/login');

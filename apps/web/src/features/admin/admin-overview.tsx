@@ -1,14 +1,18 @@
 'use client';
 
 import {
+  Calculator,
   CalendarDays,
+  CalendarHeart,
   ChartColumn,
   ChevronRight,
   LandPlot,
   type LucideIcon,
   Search,
   Settings,
+  Tags,
   Users,
+  Wrench,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useSession } from '@/components/providers/auth-provider';
@@ -50,9 +54,38 @@ const AREAS: readonly Area[] = [
   },
   {
     icon: LandPlot,
-    title: 'Sân, bảo trì và bảng giá',
-    description: 'Thêm sân, lên lịch bảo trì, cập nhật giá theo khung giờ.',
+    title: 'Sân',
+    description: 'Thêm sân, sửa thông tin, ngừng hoạt động hoặc cho hoạt động trở lại.',
+    roles: [Role.Staff, Role.Admin],
+    href: AdminPath.Courts,
+  },
+  {
+    icon: Wrench,
+    title: 'Bảo trì sân',
+    description: 'Lên lịch và hủy các khung bảo trì; sân không nhận lịch đặt trong khung đó.',
+    roles: [Role.Staff, Role.Admin],
+    href: AdminPath.Maintenance,
+  },
+  {
+    icon: Tags,
+    title: 'Bảng giá',
+    description: 'Giá mỗi giờ theo khung giờ cho ngày thường, cuối tuần và ngày lễ.',
     roles: [Role.Admin],
+    href: AdminPath.Prices,
+  },
+  {
+    icon: CalendarHeart,
+    title: 'Ngày lễ',
+    description: 'Danh sách ngày lễ theo năm, được tính giá ngày lễ.',
+    roles: [Role.Admin],
+    href: AdminPath.Holidays,
+  },
+  {
+    icon: Calculator,
+    title: 'Xem giá',
+    description: 'Tính giá, tiền cọc và số còn lại của một khung giờ để báo cho khách.',
+    roles: [Role.Staff, Role.Admin],
+    href: AdminPath.Quote,
   },
   {
     icon: CalendarDays,

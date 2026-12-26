@@ -45,6 +45,21 @@ const ERROR_MESSAGES: Readonly<Record<string, string>> = {
     'Giờ mở cửa mới làm một số lịch đặt sắp tới nằm ngoài giờ hoạt động. Hãy dời hoặc hủy các lịch đó trước.',
   PRICE_TABLE_INCOMPLETE:
     'Bảng giá chưa có giá cho toàn bộ giờ mở cửa mới. Hãy cập nhật bảng giá trước khi đổi giờ.',
+
+  // Courts, maintenance, prices, holidays and quotes (M5)
+  COURT_CODE_TAKEN: 'Mã sân này đã được dùng cho một sân khác.',
+  COURT_HAS_BOOKINGS:
+    'Sân đang có lịch đặt hiện tại hoặc sắp tới nên chưa thể ngừng hoạt động. Hãy xử lý các lịch đó trước.',
+  MAINTENANCE_OVERLAP: 'Khung bảo trì này trùng với một khung bảo trì khác của sân.',
+  MAINTENANCE_BOOKING_CONFLICT:
+    'Khung bảo trì này trùng với lịch đặt đang giữ sân. Hãy chọn giờ khác hoặc xử lý các lịch đó trước.',
+  MAINTENANCE_IN_PAST: 'Không thể tạo bảo trì bắt đầu trong quá khứ.',
+  MAINTENANCE_ENDED: 'Khung bảo trì này đã kết thúc nên không thể hủy.',
+  HOLIDAY_EXISTS: 'Ngày này đã có trong danh sách ngày lễ.',
+  PRICE_TABLE_INVALID: 'Bảng giá đang có khung giờ không hợp lệ. Vui lòng liên hệ quản trị viên.',
+  OUTSIDE_OPENING_HOURS: 'Khung giờ đã chọn nằm ngoài giờ mở cửa của cơ sở.',
+  DURATION_OUT_OF_RANGE: 'Thời lượng đã chọn ngắn hơn mức tối thiểu hoặc dài hơn mức tối đa.',
+  QUOTE_DATE_OUT_OF_RANGE: 'Chỉ xem giá được từ hôm nay đến tối đa một năm tới.',
 };
 
 export function getErrorMessage(code: string): string {

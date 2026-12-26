@@ -1,6 +1,17 @@
 'use client';
 
-import { LayoutDashboard, type LucideIcon, Search, Settings, Users } from 'lucide-react';
+import {
+  Calculator,
+  CalendarHeart,
+  LandPlot,
+  LayoutDashboard,
+  type LucideIcon,
+  Search,
+  Settings,
+  Tags,
+  Users,
+  Wrench,
+} from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession } from '@/components/providers/auth-provider';
@@ -13,9 +24,14 @@ interface NavItem {
   icon: LucideIcon;
 }
 
-/** Pages of the admin area that exist (M4). Later modules add theirs. */
+/** Pages of the admin area that exist (M4, M5). Later modules add theirs. */
 const ITEMS: readonly NavItem[] = [
   { href: AdminPath.Overview, label: 'Tổng quan', icon: LayoutDashboard },
+  { href: AdminPath.Courts, label: 'Sân', icon: LandPlot },
+  { href: AdminPath.Maintenance, label: 'Bảo trì', icon: Wrench },
+  { href: AdminPath.Prices, label: 'Bảng giá', icon: Tags },
+  { href: AdminPath.Holidays, label: 'Ngày lễ', icon: CalendarHeart },
+  { href: AdminPath.Quote, label: 'Xem giá', icon: Calculator },
   { href: AdminPath.Users, label: 'Người dùng', icon: Users },
   { href: AdminPath.Customers, label: 'Tra cứu khách hàng', icon: Search },
   { href: AdminPath.Settings, label: 'Cấu hình cơ sở', icon: Settings },
@@ -28,8 +44,8 @@ function isCurrent(pathname: string, href: string): boolean {
 }
 
 /**
- * Navigation of the admin area, by role: staff do not see user management and settings (the API
- * refuses them anyway). A row of tabs that scrolls sideways on phones, a sidebar from 1024 px.
+ * Navigation of the admin area, by role: staff do not see user management, settings, prices and
+ * holidays (the API refuses them anyway). A row of tabs that scrolls sideways on phones, a sidebar from 1024 px.
  */
 export function AdminNav() {
   const { user } = useSession();

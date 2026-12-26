@@ -13,7 +13,9 @@ export function SubmitButton({
   ...props
 }: React.ComponentProps<typeof Button> & { pending: boolean; pendingLabel: string }) {
   return (
-    <Button type="submit" disabled={pending || props.disabled} aria-disabled={pending} {...props}>
+    // `disabled` comes after the spread props: a caller's `disabled={false}` must not re-enable
+    // the button while the request runs.
+    <Button type="submit" {...props} disabled={pending || props.disabled} aria-disabled={pending}>
       {pending && <Loader2 className="animate-spin" aria-hidden="true" />}
       {pending ? pendingLabel : children}
     </Button>

@@ -239,7 +239,14 @@ describe('list and details (API-42)', () => {
   });
 
   it('rejects unknown filters and values', async () => {
-    for (const query of ['role=OWNER', 'status=DELETED', 'page=0', 'pageSize=101', 'sort=email']) {
+    for (const query of [
+      'role=OWNER',
+      'status=DELETED',
+      'page=0',
+      'pageSize=101',
+      'sort=email',
+      'q=a%00b',
+    ]) {
       const response = await api('get', `/admin/users?${query}`, adminSession.accessToken).expect(
         400,
       );

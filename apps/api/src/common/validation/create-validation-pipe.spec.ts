@@ -82,4 +82,20 @@ describe('createValidationPipe', () => {
       { field: 'role', messages: ['property role should not exist'] },
     ]);
   });
+
+  it('rejects a NUL character in any text, which PostgreSQL could not store', async () => {
+    const error = await validationError({ ...valid, address: { city: 'Can\u0000Tho' } });
+
+    expect(error.code).toBe('VALIDATION_ERROR');
+    expect(error.getStatus()).toBe(400);
+    expect(error.details).toEqual([
+      { field: 'address.city', messages: ['address.city must not contain the NUL character'] },
+    ]);
+  });
+
+  it('leaves path parameters to their own pipes', async () => {
+    await expect(
+      createValidationPipe().transform('a\u0000b', { type: 'param', metatype: String }),
+    ).resolves.toBe('a\u0000b');
+  });
 });

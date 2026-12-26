@@ -210,6 +210,52 @@ describe('seedDatabase on an empty database (e2e)', () => {
     expect(weekend.rows).toEqual([{ price_per_hour: 80_000 }]);
     expect(admin.rows).toEqual([{ password_hash: 'changed-by-the-owner' }]);
   });
+
+  it('keeps what an Admin changed in M5: courts, a reshaped price list and holidays', async () => {
+    const [removed, renamed] = DEMO_HOLIDAYS;
+    if (removed === undefined || renamed === undefined) {
+      throw new Error('The demo data needs at least two holidays');
+    }
+    const firstCourt = DEMO_COURTS[0]?.code ?? '';
+    await workspace.db.query(
+      `UPDATE courts SET name = 'Sân VIP', sort_order = 99, status = 'INACTIVE' WHERE code = $1`,
+      [firstCourt],
+    );
+    await workspace.db.query(`DELETE FROM price_rules WHERE day_type = 'HOLIDAY'`);
+    await workspace.db.query(
+      `INSERT INTO price_rules (day_type, start_minute, end_minute, price_per_hour)
+       VALUES ('HOLIDAY', 0, 720, 120000), ('HOLIDAY', 720, 1440, 150000)`,
+    );
+    await workspace.db.query('DELETE FROM holidays WHERE date = $1::date', [removed.date]);
+    await workspace.db.query(`UPDATE holidays SET name = 'Tên mới' WHERE date = $1::date`, [
+      renamed.date,
+    ]);
+    const before = await rowCounts(workspace.db);
+
+    const summary = await seedDatabase(workspace.prisma, options);
+
+    expect(summary.holidays).toEqual({ created: 0, kept: DEMO_HOLIDAYS.length - 1 });
+    expect(await rowCounts(workspace.db)).toEqual(before);
+    const court = await workspace.db.query(
+      'SELECT name, sort_order, status FROM courts WHERE code = $1',
+      [firstCourt],
+    );
+    expect(court.rows).toEqual([{ name: 'Sân VIP', sort_order: 99, status: 'INACTIVE' }]);
+    const holiday = await workspace.db.query(
+      `SELECT start_minute, end_minute, price_per_hour FROM price_rules
+       WHERE day_type = 'HOLIDAY' ORDER BY start_minute`,
+    );
+    expect(holiday.rows).toEqual([
+      { start_minute: 0, end_minute: 720, price_per_hour: 120_000 },
+      { start_minute: 720, end_minute: 1440, price_per_hour: 150_000 },
+    ]);
+    const holidays = await workspace.db.query(
+      `SELECT to_char(date, 'YYYY-MM-DD') AS date, name FROM holidays WHERE date IN ($1::date, $2::date)`,
+      [removed.date, renamed.date],
+    );
+    // A removed holiday stays removed: holidays are only loaded into an empty table.
+    expect(holidays.rows).toEqual([{ date: renamed.date, name: 'Tên mới' }]);
+  });
 });
 
 describe('seedDatabase next to existing data (e2e)', () => {

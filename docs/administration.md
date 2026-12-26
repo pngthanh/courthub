@@ -162,7 +162,8 @@ These rules hold only if every writer takes the settings row in the global lock 
 (settings → user → court → booking, by id within a type):
 
 - **M5 price table saves** lock the settings row `FOR UPDATE` before changing `price_rules`, so a
-  price change and an opening-hours change never check each other's old data.
+  price change and an opening-hours change never check each other's old data (implemented in M5,
+  see [courts-and-pricing.md](courts-and-pricing.md#locks)).
 - **M6 booking creation** reads the settings `FOR SHARE` before checking the hours and inserting:
   a booking being created and an opening-hours change wait for each other, so no booking slips in
   outside hours that were just narrowed.
@@ -177,6 +178,9 @@ These rules hold only if every writer takes the settings row in the global lock 
 | `/admin/users/[id]` | Admin        | Details; role and lock actions behind a confirmation dialog              |
 | `/admin/customers`  | Staff, Admin | Phone lookup                                                             |
 | `/admin/settings`   | Admin        | Grouped form; opening-hours changes ask for confirmation                 |
+
+The pages of courts, maintenance, prices, holidays and quotes (M5) are listed in
+[courts-and-pricing.md](courts-and-pricing.md#web-app).
 
 Tables become cards below 768 px. Confirmation dialogs keep the focus inside until they close,
 stay open while the request runs (the confirm button cannot be pressed twice) and show the

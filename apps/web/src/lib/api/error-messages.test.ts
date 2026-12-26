@@ -31,3 +31,23 @@ describe('messages of user management and settings (M4)', () => {
     expect(getErrorMessage(code)).toMatch(text);
   });
 });
+
+describe('messages of courts, maintenance, prices and quotes (M5)', () => {
+  const GENERIC = getErrorMessage('SOMETHING_NEW');
+
+  it.each([
+    'COURT_CODE_TAKEN',
+    'COURT_HAS_BOOKINGS',
+    'MAINTENANCE_OVERLAP',
+    'MAINTENANCE_BOOKING_CONFLICT',
+    'MAINTENANCE_IN_PAST',
+    'MAINTENANCE_ENDED',
+    'HOLIDAY_EXISTS',
+    'PRICE_TABLE_INVALID',
+    'OUTSIDE_OPENING_HOURS',
+    'DURATION_OUT_OF_RANGE',
+    'QUOTE_DATE_OUT_OF_RANGE',
+  ])('has a specific Vietnamese text for %s', (code) => {
+    expect(getErrorMessage(code)).not.toBe(GENERIC);
+  });
+});

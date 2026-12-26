@@ -19,17 +19,35 @@ export function isRole(value: unknown): value is Role {
 
 export const ADMIN_AREA_PATH = '/admin';
 
-/** Pages of the admin area (M4). Later modules add theirs here. */
+/** Pages of the admin area (M4, M5). Later modules add theirs here. */
 export const AdminPath = {
   Overview: ADMIN_AREA_PATH,
   Users: '/admin/users',
   NewStaff: '/admin/users/new',
   Settings: '/admin/settings',
   Customers: '/admin/customers',
+  Courts: '/admin/courts',
+  NewCourt: '/admin/courts/new',
+  Maintenance: '/admin/maintenance',
+  Prices: '/admin/prices',
+  Holidays: '/admin/holidays',
+  Quote: '/admin/quote',
 } as const;
 
-/** Admin pages staff may not open; everything else in the admin area is for staff and admins. */
-const ADMIN_ONLY_PATHS: readonly string[] = [AdminPath.Users, AdminPath.Settings];
+/** The price quote for signed-in customers (M5); staff and admins use AdminPath.Quote. */
+export const QUOTE_PATH = '/quote';
+
+/**
+ * Admin pages staff may not open; everything else in the admin area is for staff and admins
+ * (staff see courts and maintenance read-only: the API refuses their changes anyway).
+ */
+const ADMIN_ONLY_PATHS: readonly string[] = [
+  AdminPath.Users,
+  AdminPath.Settings,
+  AdminPath.NewCourt,
+  AdminPath.Prices,
+  AdminPath.Holidays,
+];
 
 function isUnder(path: string, base: string): boolean {
   return path === base || path.startsWith(`${base}/`);
