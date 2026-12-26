@@ -332,7 +332,10 @@ database for one command, then run `pnpm db:seed`.
 
 The seed only adds what is missing and never updates or deletes: settings, prices and accounts
 changed in the application stay as they are, a day type that already has prices is left alone,
-and an existing account keeps its password. A sample booking whose court and time are already
+and an existing account keeps its password. Courts are added by code only when missing (an
+Admin's edits, or a court set inactive, stay as they are). Holidays are loaded only into an empty
+`holidays` table, so a holiday an Admin deleted is not brought back; to restore the demo
+holidays on a demo database, delete every holiday and run the seed again. A sample booking whose court and time are already
 taken by another booking is skipped. Each booking is written in one transaction with its payments
 and history. The seed refuses to run when `NODE_ENV=production`.
 

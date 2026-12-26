@@ -79,7 +79,9 @@ tokens above.
 | AlertDialog   | Radix confirmation dialog: focus trapped, Escape and Cancel close it, focus back on the trigger (M4)   |
 | NativeSelect  | Styled native `<select>`: keyboard, screen readers and the phone's picker for free (M4)                |
 | FormAlert     | Message of a whole form: `role="alert"` for errors, `role="status"` for success                        |
-| SubmitButton  | Disabled with a spinner and a "Đang …" label while the request runs                                    |
+| SubmitButton  | Disabled with a spinner and a "Đang …" label while the request runs, whatever `disabled` it is given   |
+| Textarea      | Multi-line field with the Input styles (M5: court description)                                         |
+| ListPager     | Previous / next links of a list whose page is in the address (M5)                                      |
 
 The booking grid is added with the module that needs it.
 
@@ -94,6 +96,21 @@ The booking grid is added with the module that needs it.
   ask for confirmation in an AlertDialog that says what will happen. The dialog stays open while
   the request runs, the confirm button is disabled meanwhile, and a refusal is shown inside it.
 - Status is always written: "Đang hoạt động", "Đã khóa", role names, booking statuses.
+
+### Courts, prices and quotes (M5)
+
+- Money is written in whole đồng with Vietnamese grouping, `80.000 đ` (`formatMoney`); price
+  fields accept `100.000`, `100 000` or `100000`.
+- Times are Vietnam time on the 30-minute grid, chosen from a list (`NativeSelect`), never typed;
+  `24:00` is offered only as an end. A window across midnight is written
+  `22:00 06/01/2027 – 06:00 07/01/2027`.
+- The price editor checks rows while they are typed and says what is wrong on the row itself
+  (overlap, price rule) and under the list (the part of the opening hours without a price); the
+  save button stays disabled until the list is valid and changed.
+- A refusal that names data in the way (bookings that hold a court, an overlapping window) lists
+  it in a danger `Alert` with codes and Vietnam times.
+- The quote shows the day type as a badge, one row per price band, then total, deposit and rest,
+  next to a note that a quote holds no court.
 
 ### Forms
 

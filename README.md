@@ -5,13 +5,29 @@ for a court in a few steps. Staff run the front desk from a live schedule grid, 
 revenue and court utilization.
 
 > **Status:** under active development. The project foundation (M1), the database schema (M2),
-> accounts with sign-in and roles (M3) and user management with facility settings (M4) exist
-> today: there is no booking, payment or reporting feature yet. Those are built module by module; see the [roadmap](#roadmap). By design, CourtHub
+> accounts with sign-in and roles (M3), user management with facility settings (M4) and courts,
+> maintenance, prices and price quotes (M5) exist today: there is no booking, payment or
+> reporting feature yet. Those are built module by module; see the [roadmap](#roadmap). By design, CourtHub
 > will never process real money: online payments are planned against the VNPay **sandbox** and a
 > demo wallet.
 
-## What works today (M1–M4)
+## What works today (M1–M5)
 
+- **Courts and maintenance (M5).** Admins add courts (a fixed upper-case code), edit them and
+  deactivate or reactivate them; a court is never deleted, and deactivation is refused, with the
+  list, while bookings hold it now or later. Maintenance windows on the 30-minute grid close a
+  court for a period, may cross midnight, are refused when they overlap another window or a
+  booking that holds the court, and stay in the history when cancelled. Staff see both read-only.
+- **Price list and holidays (M5).** One list of time bands per day type (weekday, weekend,
+  holiday), saved as a whole and checked while typing: no overlap, a price for every minute of
+  the opening hours, whole thousands of đồng. Two admins cannot overwrite each other, and a price
+  save and an opening-hours change can never leave hours without a price. Holidays by year; a
+  holiday on a weekend is priced as a holiday. Prices and holidays never change bookings already
+  made.
+- **Price quotes (M5).** Every signed-in user picks a date and a time slot and sees the day type,
+  the price of each band, the total, the deposit (rounded up to 1,000 đ) and the rest — a quote
+  for reference that holds no court. Details, examples and the lock contract for the booking
+  engine in [docs/courts-and-pricing.md](docs/courts-and-pricing.md).
 - **User management (M4).** Admins list and search every account (email, name or phone; role and
   status filters; stable paging), create staff accounts, change roles and lock or unlock
   accounts, each after a confirmation. There is always at least one active admin, even when two
@@ -280,8 +296,8 @@ every push to `main` and on every pull request.
 | M1      | Project foundation                                                | Done      |
 | M2      | Database schema, migrations and demo data                         | Done      |
 | M3      | Authentication (JWT access + rotating refresh tokens) and roles   | Done      |
-| M4      | User management, customer lookup and facility settings            | In review |
-| M5      | Courts, maintenance, price table, holidays and price quotes       | Planned   |
+| M4      | User management, customer lookup and facility settings            | Done      |
+| M5      | Courts, maintenance, price table, holidays and price quotes       | In review |
 | M6–M8   | Booking engine, booking UI, front-desk operations, extra time     | Planned   |
 | M9      | CourtHub wallet, VNPay sandbox, combined payments, reconciliation | Planned   |
 | M10     | Reports                                                           | Planned   |
