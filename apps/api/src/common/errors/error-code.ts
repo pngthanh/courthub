@@ -46,6 +46,30 @@ export const ErrorCode = {
   OpeningHoursConflict: 'OPENING_HOURS_CONFLICT',
   /** 422: new opening hours are not fully covered by the price table of every day type (BR-34). */
   PriceTableIncomplete: 'PRICE_TABLE_INCOMPLETE',
+
+  // Courts, maintenance, price table, holidays and price quotes (M5)
+  /** 409: another court already uses this code. */
+  CourtCodeTaken: 'COURT_CODE_TAKEN',
+  /** 409: the court still has bookings that hold it now or later; it cannot be deactivated. */
+  CourtHasBookings: 'COURT_HAS_BOOKINGS',
+  /** 409: the window overlaps another maintenance of the same court that is not cancelled. */
+  MaintenanceOverlap: 'MAINTENANCE_OVERLAP',
+  /** 409: bookings hold the court during the window. */
+  MaintenanceBookingConflict: 'MAINTENANCE_BOOKING_CONFLICT',
+  /** 422: the window starts before the current half-hour. */
+  MaintenanceInPast: 'MAINTENANCE_IN_PAST',
+  /** 409: the maintenance already ended; it stays in the history as it happened. */
+  MaintenanceEnded: 'MAINTENANCE_ENDED',
+  /** 409: a holiday already exists on this date. */
+  HolidayExists: 'HOLIDAY_EXISTS',
+  /** 422: the price table has overlapping bands or amounts out of range for this request. */
+  PriceTableInvalid: 'PRICE_TABLE_INVALID',
+  /** 422: the requested time is outside the opening hours. */
+  OutsideOpeningHours: 'OUTSIDE_OPENING_HOURS',
+  /** 422: the requested duration is outside the minimum and maximum booking duration. */
+  DurationOutOfRange: 'DURATION_OUT_OF_RANGE',
+  /** 422: the date of a price quote is in the past or too far ahead. */
+  QuoteDateOutOfRange: 'QUOTE_DATE_OUT_OF_RANGE',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

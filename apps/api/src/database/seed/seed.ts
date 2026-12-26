@@ -18,7 +18,8 @@ import {
  * Loads the reference and demo data. Safe to run any number of times:
  *
  * - It only adds what is missing. Existing rows (settings, price lists, accounts, bookings) are
- *   never updated or deleted, so changes made in the application survive a new run.
+ *   never updated or deleted, so changes made in the application survive a new run. Holidays are
+ *   loaded only into an empty table, so a holiday an Admin removed stays removed.
  * - Every booking is written in one transaction with its payments and status history, so a
  *   booking is either complete or absent.
  * - Concurrent runs are serialized with a transaction-level advisory lock where they would
@@ -128,15 +129,28 @@ async function seedPriceRules(prisma: PrismaClient): Promise<SeedSummary['priceR
   return summary;
 }
 
+/**
+ * The demo holidays are loaded only into an empty holidays table (a new database). Once any
+ * holiday exists, the list belongs to the Admin: a holiday they removed is not brought back by
+ * the next run. `kept` counts the demo dates still present.
+ */
 async function seedHolidays(prisma: PrismaClient): Promise<SeedSummary['holidays']> {
-  const { count } = await prisma.holiday.createMany({
-    data: DEMO_HOLIDAYS.map((holiday) => ({
-      date: new Date(`${holiday.date}T00:00:00Z`),
-      name: holiday.name,
-    })),
-    skipDuplicates: true,
+  const demoDates = DEMO_HOLIDAYS.map((holiday) => new Date(`${holiday.date}T00:00:00Z`));
+  return runInTransaction(prisma, async (tx) => {
+    await lockSeed(tx);
+    if ((await tx.holiday.count()) > 0) {
+      const kept = await tx.holiday.count({ where: { date: { in: demoDates } } });
+      return { created: 0, kept };
+    }
+    const { count } = await tx.holiday.createMany({
+      data: DEMO_HOLIDAYS.map((holiday) => ({
+        date: new Date(`${holiday.date}T00:00:00Z`),
+        name: holiday.name,
+      })),
+      skipDuplicates: true,
+    });
+    return { created: count, kept: DEMO_HOLIDAYS.length - count };
   });
-  return { created: count, kept: DEMO_HOLIDAYS.length - count };
 }
 
 /** The snapshot as a plain JSON object for the jsonb column. */
