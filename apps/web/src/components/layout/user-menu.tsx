@@ -1,6 +1,13 @@
 'use client';
 
-import { ChevronDown, LayoutDashboard, LogOut, UserRound } from 'lucide-react';
+import {
+  Calculator,
+  CalendarDays,
+  ChevronDown,
+  LayoutDashboard,
+  LogOut,
+  UserRound,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useAuthActions } from '@/components/providers/auth-provider';
@@ -13,7 +20,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { ADMIN_AREA_PATH, Role, ROLE_LABEL } from '@/lib/auth/roles';
+import { ADMIN_AREA_PATH, MY_BOOKINGS_PATH, QUOTE_PATH, Role, ROLE_LABEL } from '@/lib/auth/roles';
 import type { SessionUser } from '@/lib/auth/session-types';
 
 /** "Nguyễn Văn An" → "A": the given name comes last in Vietnamese names. */
@@ -54,6 +61,22 @@ export function UserMenu({ user }: { user: SessionUser }) {
             <Link href={ADMIN_AREA_PATH}>
               <LayoutDashboard aria-hidden="true" />
               Khu vực quản trị
+            </Link>
+          </DropdownMenuItem>
+        )}
+        {!canManage && (
+          <DropdownMenuItem asChild>
+            <Link href={MY_BOOKINGS_PATH}>
+              <CalendarDays aria-hidden="true" />
+              Lịch đặt của tôi
+            </Link>
+          </DropdownMenuItem>
+        )}
+        {!canManage && (
+          <DropdownMenuItem asChild>
+            <Link href={QUOTE_PATH}>
+              <Calculator aria-hidden="true" />
+              Xem giá thuê sân
             </Link>
           </DropdownMenuItem>
         )}

@@ -37,6 +37,12 @@ export const AdminPath = {
 /** The price quote for signed-in customers (M5); staff and admins use AdminPath.Quote. */
 export const QUOTE_PATH = '/quote';
 
+/** Online booking (M6): customers only, the API refuses other roles. */
+export const BOOKING_PATH = '/booking';
+export const MY_BOOKINGS_PATH = '/me/bookings';
+
+const CUSTOMER_ONLY_PATHS: readonly string[] = [BOOKING_PATH, MY_BOOKINGS_PATH];
+
 /**
  * Admin pages staff may not open; everything else in the admin area is for staff and admins
  * (staff see courts and maintenance read-only: the API refuses their changes anyway).
@@ -64,10 +70,14 @@ export function isAdminAreaPath(path: string): boolean {
 
 /**
  * Navigation rule only: the API checks every request again with the role in the database.
- * Customers stay out of the admin area; staff see it without user management and settings.
+ * Customers stay out of the admin area; staff see it without user management and settings, and
+ * do not get the customer's booking pages (they book at the counter, a later module).
  */
 export function canVisit(path: string, role: Role): boolean {
   const pathname = path.split(/[?#]/)[0] ?? path;
+  if (CUSTOMER_ONLY_PATHS.some((base) => isUnder(pathname, base))) {
+    return role === Role.Customer;
+  }
   if (!isAdminAreaPath(pathname)) {
     return true;
   }

@@ -11,6 +11,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import * as authApi from '@/features/auth/auth-api';
+import { forgetAllIntents } from '@/features/bookings/booking-intent';
 import { announceAuthEvent, listenToAuthEvents } from '@/lib/auth/auth-channel';
 import { recheckSession } from '@/lib/auth/session-recheck';
 import { refreshSession } from '@/lib/auth/session-refresh';
@@ -72,11 +73,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    // Signing out is not the only way an account leaves a tab: its session may expire or be
+    // revoked, or another tab may sign in as someone else. Whatever the way, the next account
+    // starts from an empty cache; the same account signing in again keeps its data and its keys.
+    let account = getSessionSnapshot().user?.id;
+    return subscribeToSession(() => {
+      const next = getSessionSnapshot().user?.id;
+      if (next === undefined || next === account) {
+        return;
+      }
+      if (account !== undefined) {
+        queryClient.clear();
+        forgetAllIntents();
+      }
+      account = next;
+    });
+  }, [queryClient]);
+
+  useEffect(() => {
     restoreSession();
     return listenToAuthEvents((event) => {
       if (event === 'signed-out') {
         endSession({ signedOut: true });
         queryClient.clear();
+        forgetAllIntents();
       } else {
         // Another tab signed in (maybe as someone else): take over the cookie's session.
         restoreSession();
@@ -106,8 +126,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // simply expires on its own.
     }
     endSession({ signedOut: true });
-    // No data of this user stays in the cache for whoever uses the browser next.
+    // No data of this user stays in the cache, or in this tab's storage, for whoever uses the
+    // browser next.
     queryClient.clear();
+    forgetAllIntents();
     announceAuthEvent('signed-out');
   }, [queryClient]);
 

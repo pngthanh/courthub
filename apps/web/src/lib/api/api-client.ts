@@ -48,6 +48,8 @@ export interface ApiRequestOptions<T> {
   signal?: AbortSignal;
   /** Sent as `Authorization: Bearer ...`. Use authorizedRequest, which also refreshes it. */
   accessToken?: string;
+  /** Extra request headers, e.g. `Idempotency-Key`. Cannot replace the ones set here. */
+  headers?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -65,7 +67,7 @@ export interface ApiRequestOptions<T> {
  */
 export async function apiRequest<T>(path: string, options: ApiRequestOptions<T>): Promise<T> {
   const { method = 'GET', body, parse, signal, accessToken } = options;
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  const headers: Record<string, string> = { ...options.headers, Accept: 'application/json' };
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
   }

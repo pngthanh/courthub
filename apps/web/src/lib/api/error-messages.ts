@@ -60,6 +60,20 @@ const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   OUTSIDE_OPENING_HOURS: 'Khung giờ đã chọn nằm ngoài giờ mở cửa của cơ sở.',
   DURATION_OUT_OF_RANGE: 'Thời lượng đã chọn ngắn hơn mức tối thiểu hoặc dài hơn mức tối đa.',
   QUOTE_DATE_OUT_OF_RANGE: 'Chỉ xem giá được từ hôm nay đến tối đa một năm tới.',
+
+  // Online booking (M6)
+  IDEMPOTENCY_KEY_INVALID: 'Yêu cầu đặt sân không hợp lệ. Vui lòng tải lại trang và thử lại.',
+  IDEMPOTENCY_KEY_REUSED:
+    'Yêu cầu đặt sân này trùng với một yêu cầu khác. Vui lòng kiểm tra lại lựa chọn và xác nhận lần nữa.',
+  BOOKING_SLOT_TAKEN: 'Khung giờ này vừa có người khác đặt. Vui lòng chọn sân hoặc giờ khác.',
+  COURT_UNDER_MAINTENANCE: 'Sân này đang bảo trì trong khung giờ đã chọn. Vui lòng chọn sân khác.',
+  COURT_NOT_BOOKABLE: 'Sân này hiện không nhận đặt. Vui lòng chọn sân khác.',
+  PRICE_CHANGED:
+    'Giá của khung giờ này vừa thay đổi. Vui lòng xem lại giá mới và xác nhận lần nữa.',
+  PENDING_LIMIT_REACHED:
+    'Bạn đang có số lượt giữ chỗ chờ đặt cọc tối đa. Hãy đợi các lượt đó được đặt cọc hoặc hết hạn rồi đặt tiếp.',
+  BOOKING_TOO_SOON: 'Giờ bắt đầu quá gần hiện tại. Vui lòng chọn giờ muộn hơn.',
+  BOOKING_DATE_OUT_OF_RANGE: 'Ngày đã chọn nằm ngoài khoảng thời gian được đặt trước.',
 };
 
 export function getErrorMessage(code: string): string {

@@ -1,18 +1,17 @@
 import { CalendarCheck, ChartColumn, Wallet } from 'lucide-react';
+import Link from 'next/link';
 import { SiteFooter } from '@/components/layout/site-footer';
 import { SiteHeader } from '@/components/layout/site-header';
+import { Button } from '@/components/ui/button';
 import { SystemStatusCard } from '@/features/system-status/system-status-card';
+import { BOOKING_PATH, QUOTE_PATH } from '@/lib/auth/roles';
 
 /**
- * M1 start page. It introduces the product and proves that the web app, the API and the database
- * are connected. Booking features replace it in later modules; nothing here pretends to work yet.
+ * Start page. It introduces the product, links to online booking (M6) and proves that the web
+ * app, the API and the database are connected. Only what works is offered; the rest is listed as
+ * planned.
  */
 const PLANNED_CAPABILITIES = [
-  {
-    icon: CalendarCheck,
-    title: 'Đặt sân theo thời gian thực',
-    description: 'Xem lịch trống và giữ chỗ chỉ trong vài bước.',
-  },
   {
     icon: Wallet,
     title: 'Thanh toán và ví CourtHub',
@@ -43,9 +42,20 @@ export default function HomePage() {
               Đặt sân nhanh cho người chơi, vận hành gọn gàng cho chủ sân.
             </h1>
             <p className="max-w-prose text-base text-muted-foreground sm:text-lg">
-              CourtHub đang trong giai đoạn xây dựng. Trang này dùng để kiểm tra kết nối giữa giao
-              diện web, API và cơ sở dữ liệu trước khi các chức năng đặt sân được phát triển.
+              CourtHub đang trong giai đoạn xây dựng. Khách hàng đã có thể xem sân trống, xem giá và
+              giữ chỗ trực tuyến; đặt cọc và thanh toán sẽ có ở các phiên bản sau.
             </p>
+            <div className="flex flex-wrap gap-3">
+              <Button asChild size="lg">
+                <Link href={BOOKING_PATH}>
+                  <CalendarCheck aria-hidden="true" />
+                  Đặt sân
+                </Link>
+              </Button>
+              <Button asChild size="lg" variant="outline">
+                <Link href={QUOTE_PATH}>Xem giá</Link>
+              </Button>
+            </div>
 
             <div>
               <h2 className="mb-3 text-sm font-semibold text-foreground">
