@@ -2,7 +2,7 @@
 
 Module M5. Admins manage the courts, close them for maintenance, keep the price list and the
 holiday list, and anyone signed in can ask what a time slot costs. Nothing here creates, holds,
-pays or changes a booking: that is M6.
+pays or changes a booking: online booking is M6, see [bookings.md](bookings.md).
 
 All times are Vietnam time (`Asia/Ho_Chi_Minh`, UTC+7 all year). Business dates (a holiday, the
 day of a quote) are calendar dates `YYYY-MM-DD`; instants are UTC `timestamptz`. Time ranges are
@@ -78,9 +78,10 @@ booking **holds** the court now or later:
 
 The database's own `bookings_no_overlap` exclusion constraint looks at the **status only**
 (`PENDING_DEPOSIT`, `CONFIRMED`, `CHECKED_IN`): a `PENDING_DEPOSIT` booking whose hold ran out
-still blocks the slot in PostgreSQL until a job (M6) marks it `EXPIRED`. The business rule above
-reads the clock, so such an expired hold does **not** keep a court from being deactivated or
-closed for maintenance. M5 never changes a booking; the expiry job of M6 cleans these rows up.
+still blocks the slot in PostgreSQL until it becomes `EXPIRED` (the M6 expiry job, or a new
+booking of that slot, see [bookings.md](bookings.md#hold-expiry)). The business rule above reads
+the clock, so such an expired hold does **not** keep a court from being deactivated or closed for
+maintenance. M5 never changes a booking.
 
 ## Maintenance windows
 
@@ -114,12 +115,18 @@ Global order, by id within each type: **idempotency key → `facility_settings` 
 | Maintenance cancel            | actor `FOR SHARE` → court `FOR UPDATE` → window `FOR UPDATE` |
 | Price list save               | settings `FOR UPDATE` → actor `FOR SHARE`                    |
 | Opening-hours change (M4)     | settings `FOR UPDATE` → actor `FOR SHARE` → …                |
-| Holiday add / rename / delete | actor `FOR SHARE` (the date's unique key decides duplicates) |
+| Holiday add / rename / delete | settings `FOR UPDATE` → actor `FOR SHARE` (since M6)         |
+| Booking (M6)                  | key → settings `FOR SHARE` → customer → court `FOR UPDATE`   |
 | Quote, price list read        | none: one `REPEATABLE READ` snapshot                         |
+
+Holidays took only the actor's lock in M5 (the date's unique key decides duplicates). Since M6
+they take the settings row first like every other pricing writer, so a booking that holds the
+settings `FOR SHARE` prices a date either before or after a holiday change, never in between.
 
 ### Contract for the booking writer (M6)
 
-A booking is created with this sequence, in one transaction:
+A booking is created with this sequence, in one transaction (implemented by `BookingsService`,
+explained step by step in [bookings.md](bookings.md#transaction-and-locks)):
 
 1. lock the idempotency key, if any;
 2. read `facility_settings` `FOR SHARE` (waits for an hours or price change in progress);
@@ -132,8 +139,9 @@ A booking is created with this sequence, in one transaction:
 
 Because maintenance creation, court deactivation and booking creation all lock the same court row,
 whichever comes second sees what the first committed: a window can never be scheduled over a
-booking created at the same moment, and the reverse. The e2e tests simulate a compliant writer
-(`test/support/booking-writer.ts`) without adding a booking API.
+booking created at the same moment, and the reverse. The M5 e2e tests use a compliant stand-in
+writer (`test/support/booking-writer.ts`) that can stop between two steps; since M6,
+`booking-concurrency.e2e-spec.ts` races the real `POST /bookings` against these endpoints.
 
 **Limits:** the guarantee holds only for writers that follow the sequence. The seed and manual
 SQL do not take these locks; the exclusion constraints still stop two overlapping maintenance
@@ -187,7 +195,8 @@ OUTSIDE_OPENING_HOURS`), the minimum and maximum duration (`422 DURATION_OUT_OF_
 complete, valid price list (`422 PRICE_TABLE_INCOMPLETE` / `PRICE_TABLE_INVALID`, never a price of
 0). Checked **only when booking (M6):** the minimum lead time, the advance-booking window,
 whether the court is free and active, and the pending-booking limit. A quote never holds or
-guarantees a court.
+guarantees a court. Since M6 the answer also carries `terms` (hold minutes, cancellation deadline,
+refund percent) and a `fingerprint` that `POST /bookings` compares with the price it recomputes.
 
 ### Price function
 
@@ -262,7 +271,7 @@ test changes all three and compares the booking row before and after).
 | `/admin/prices`      | Admin        | One editor per day type, checked while typing (gaps, overlaps, prices)              |
 | `/admin/holidays`    | Admin        | Year in the address (`?year=`); rename in place; delete after a confirmation        |
 | `/admin/quote`       | Staff, Admin | Quote at the counter                                                                |
-| `/quote`             | signed in    | Header link "Xem giá"; visitors are sent to the login page first                    |
+| `/quote`             | signed in    | Header link "Xem giá" (from 640 px; in the account menu on phones since M6)         |
 
 The price editor never replaces rows the Admin is typing: a newer version of a day type is
 adopted only when that editor has no unsaved change, or after "Tải bảng giá mới nhất". The quote

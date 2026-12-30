@@ -106,6 +106,12 @@ It lists the names it added (never the values) and leaves every existing line as
 M4 adds no environment variable and no migration: after `pnpm install`, `pnpm db:status` must
 still report the two M2 migrations as applied and nothing pending.
 
+M6 adds no migration either (it uses the `bookings`, `booking_status_histories` and
+`idempotency_keys` tables of M2) and one optional variable, `BOOKING_EXPIRY_INTERVAL_SECONDS`
+(default 60). `pnpm setup:env --add-missing` adds it to `apps\api\.env`; without it the API uses
+the default. Existing data, the demo bookings included, is kept as it is: the first run of the job
+after the update marks the holds that already ran out as `EXPIRED`.
+
 ## 4. Start the database
 
 ```powershell
@@ -141,6 +147,9 @@ pnpm dev
 - Sign in: http://localhost:3000/login with a demo account (`customer@courthub.test`,
   `staff@courthub.test` or `admin@courthub.test`, password `SEED_DEMO_PASSWORD` from
   `apps\api\.env`). Customers land on the home page, staff and admins in the admin area.
+- Book a court: sign in as the customer and open http://localhost:3000/booking. The demo customer
+  already has one running hold right after `pnpm db:seed` (sample booking `DEMO07`) and may hold
+  two at a time; a newly registered customer starts with none.
 
 Stop with `Ctrl+C`. Stop the database with `pnpm db:down` (data is kept in the Docker volume).
 
@@ -176,6 +185,16 @@ and restart the API.
 **"Bạn thao tác quá nhanh" (`429 RATE_LIMITED`) after a few sign-in attempts** — sign-in allows
 5 attempts per minute from one computer (sign-up 3). Wait one minute; the response header
 `Retry-After` says how many seconds.
+
+**Booking answers "Bạn đang có … lượt giữ chỗ chờ đặt cọc, là mức tối đa"
+(`409 PENDING_LIMIT_REACHED`)** — the customer already holds `maxPendingPerCustomer` courts (2 in
+the demo settings). Holds end after `holdMinutes` (10); wait, book with another customer account,
+or raise the limit in "Cài đặt" as an admin. Deposits cannot be paid yet, so every hold ends.
+
+**Bookings stay "Chờ đặt cọc" after their hold ended** — the expiry job runs inside the API every
+`BOOKING_EXPIRY_INTERVAL_SECONDS` (60). The page already shows the hold as ended and the slot is
+free again; if the status never changes, check that the variable is not `0` and look for
+`Booking expiry job failed` in the API output.
 
 **`SEED_DEMO_PASSWORD is not set` when running `pnpm db:seed`** — your `apps\api\.env` was
 created before this variable existed. Add a line `SEED_DEMO_PASSWORD=` followed by a password you

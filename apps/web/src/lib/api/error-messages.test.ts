@@ -51,3 +51,22 @@ describe('messages of courts, maintenance, prices and quotes (M5)', () => {
     expect(getErrorMessage(code)).not.toBe(GENERIC);
   });
 });
+
+describe('messages of online booking (M6)', () => {
+  const GENERIC = getErrorMessage('SOMETHING_NEW');
+
+  // Every code the booking API can answer with (apps/api/src/common/errors/error-code.ts).
+  it.each([
+    'IDEMPOTENCY_KEY_INVALID',
+    'IDEMPOTENCY_KEY_REUSED',
+    'BOOKING_SLOT_TAKEN',
+    'COURT_UNDER_MAINTENANCE',
+    'COURT_NOT_BOOKABLE',
+    'PRICE_CHANGED',
+    'PENDING_LIMIT_REACHED',
+    'BOOKING_TOO_SOON',
+    'BOOKING_DATE_OUT_OF_RANGE',
+  ])('has a specific Vietnamese text for %s', (code) => {
+    expect(getErrorMessage(code)).not.toBe(GENERIC);
+  });
+});

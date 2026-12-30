@@ -40,6 +40,37 @@ describe('RequireAuth', () => {
     expect(screen.queryByText('Nội dung riêng')).not.toBeInTheDocument();
   });
 
+  it('keeps the query string of the page in the way back from the login page', async () => {
+    // The booking page keeps the customer's choice in the address (?date=&start=&end=&court=).
+    navigation.reset('/booking', 'date=2027-01-06&start=930');
+    window.history.replaceState(null, '', '/booking?date=2027-01-06&start=930');
+    new FakeApi().on('POST /auth/refresh', apiError(401, 'UNAUTHORIZED'));
+    renderProtected();
+    await waitFor(() => {
+      expect(navigation.replace).toHaveBeenCalledWith(
+        '/login?next=%2Fbooking%3Fdate%3D2027-01-06%26start%3D930',
+      );
+    });
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('keeps the query string when the session ends on the page (expired, signed out elsewhere)', async () => {
+    navigation.reset('/me/bookings', 'status=PENDING_DEPOSIT&page=2');
+    window.history.replaceState(null, '', '/me/bookings?status=PENDING_DEPOSIT&page=2');
+    new FakeApi().on('POST /auth/refresh', sessionReply(CUSTOMER));
+    renderProtected();
+    await screen.findByText('Nội dung riêng');
+    act(() => {
+      endSession();
+    });
+    await waitFor(() => {
+      expect(navigation.replace).toHaveBeenCalledWith(
+        '/login?next=%2Fme%2Fbookings%3Fstatus%3DPENDING_DEPOSIT%26page%3D2',
+      );
+    });
+    window.history.replaceState(null, '', '/');
+  });
+
   it('sends a customer away from staff pages to their home', async () => {
     navigation.reset('/admin');
     new FakeApi().on('POST /auth/refresh', sessionReply(CUSTOMER));

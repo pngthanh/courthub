@@ -48,8 +48,8 @@ function retryDelayMs(attempt: number): number {
  *   locks in the same global order (defined in the project design). The retry only recovers from
  *   the deadlocks that still happen.
  * - It does not make a request safe to repeat. A client that retries after SERVICE_BUSY or a
- *   lost response may run the write twice unless the endpoint is idempotent; idempotency keys
- *   are planned for the booking and payment modules and do not exist yet.
+ *   lost response may run the write twice unless the endpoint is idempotent. Endpoints that
+ *   create something take an Idempotency-Key (common/idempotency, POST /bookings since M6).
  *
  * Rules for `work`:
  * - It may run more than once, so it must only touch the database through `tx`.

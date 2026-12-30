@@ -7,15 +7,27 @@ import { useSession } from '@/components/providers/auth-provider';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ADMIN_AREA_PATH, isAdminAreaPath, loginPathFor, QUOTE_PATH, Role } from '@/lib/auth/roles';
+import {
+  ADMIN_AREA_PATH,
+  BOOKING_PATH,
+  isAdminAreaPath,
+  loginPathFor,
+  QUOTE_PATH,
+  Role,
+} from '@/lib/auth/roles';
 import { cn } from '@/lib/utils';
 import { UserMenu } from './user-menu';
+
+const navLink =
+  'inline-flex h-9 items-center rounded-md px-2 text-sm font-medium whitespace-nowrap outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring sm:px-3';
 
 /** Top bar of every page: brand, navigation for the role, and the account area. */
 export function SiteHeader() {
   const { status, user } = useSession();
   const pathname = usePathname();
   const canManage = user !== null && user.role !== Role.Customer;
+  // Unknown while the session is checked: nothing is shown that the role may take away again.
+  const showCustomerLinks = status !== 'loading' && !canManage;
 
   return (
     <header className="border-b bg-card">
@@ -33,18 +45,32 @@ export function SiteHeader() {
         </div>
 
         <nav aria-label="Điều hướng chính" className="flex items-center gap-1 sm:gap-2">
-          {!canManage && (
+          {showCustomerLinks && (
             // Customers and visitors (who sign in first): staff use the quote of the admin area.
-            <Link
-              href={QUOTE_PATH}
-              aria-current={pathname === QUOTE_PATH ? 'page' : undefined}
-              className={cn(
-                'inline-flex h-9 items-center rounded-md px-2 text-sm font-medium whitespace-nowrap outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring sm:px-3',
-                pathname === QUOTE_PATH && 'bg-accent text-accent-foreground',
-              )}
-            >
-              Xem giá
-            </Link>
+            <>
+              <Link
+                href={BOOKING_PATH}
+                aria-current={pathname === BOOKING_PATH ? 'page' : undefined}
+                className={cn(
+                  navLink,
+                  pathname === BOOKING_PATH && 'bg-accent text-accent-foreground',
+                )}
+              >
+                Đặt sân
+              </Link>
+              <Link
+                href={QUOTE_PATH}
+                aria-current={pathname === QUOTE_PATH ? 'page' : undefined}
+                className={cn(
+                  navLink,
+                  // On a phone the bar keeps booking only; customers find the quote in their menu.
+                  'hidden sm:inline-flex',
+                  pathname === QUOTE_PATH && 'bg-accent text-accent-foreground',
+                )}
+              >
+                Xem giá
+              </Link>
+            </>
           )}
           {canManage && (
             <Link

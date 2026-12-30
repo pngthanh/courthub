@@ -3,6 +3,8 @@ import {
   formatCalendarDate,
   formatWindow,
   isCalendarDate,
+  minuteLabel,
+  minuteOfLabel,
   minuteOfVietnamDay,
   slotOptions,
   vietnamDateOf,
@@ -45,6 +47,10 @@ describe('vietnam-time', () => {
   it('counts minutes from Vietnam midnight, 24:00 included', () => {
     expect(minuteOfVietnamDay('2027-01-06T08:30:00.000Z', '2027-01-06')).toBe(930);
     expect(minuteOfVietnamDay('2027-01-06T17:00:00.000Z', '2027-01-06')).toBe(1440);
+  });
+
+  it.each([0, 330, 930, 1440])('reads the label of minute %i back', (minute) => {
+    expect(minuteOfLabel(minuteLabel(minute))).toBe(minute);
   });
 
   it('lists half-hour slots', () => {

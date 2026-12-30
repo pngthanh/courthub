@@ -10,6 +10,8 @@ import { assertSafeTestDatabaseUrl } from './support/test-database';
 process.env.LOG_LEVEL ??= 'silent';
 process.env.LOG_PRETTY ??= 'false';
 process.env.SWAGGER_ENABLED ??= 'true';
+// The booking expiry job runs by hand in the tests (its timing would make them flaky).
+process.env.BOOKING_EXPIRY_INTERVAL_SECONDS ??= '0';
 
 // Locally the settings come from apps/api/.env; in CI they are real environment variables.
 if (existsSync('.env')) {

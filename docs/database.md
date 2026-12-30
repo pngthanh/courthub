@@ -166,7 +166,9 @@ Tables for the wallet and the VNPay sandbox payments arrive later, in their own 
   user rows, court, booking, by id within a type — so two transactions never wait for each other
   in a circle. Which module locks what is listed in
   [administration.md](administration.md#lock-contract-for-later-modules) (settings and users,
-  M4) and [authentication.md](authentication.md#locks-and-time) (sessions, M3).
+  M4), [authentication.md](authentication.md#locks-and-time) (sessions, M3),
+  [courts-and-pricing.md](courts-and-pricing.md#locks) (courts and prices, M5) and
+  [bookings.md](bookings.md#transaction-and-locks) (bookings and idempotency keys, M6).
 
 ## Rules enforced by the database
 
@@ -244,7 +246,8 @@ Each name below is the middle part of the constraint name: `amount` on `payments
 - **`booking_status_histories`:** `actor` (a system change has no user, a user change has one);
   `transition` (the status changes); `reason_code` (an upper-case code).
 - **`idempotency_keys`:** `request_hash_format`; `response` (status and body together, only 2xx
-  responses are stored); `expiry` (after creation).
+  responses are stored); `expiry` (after creation). Used by `POST /bookings` since M6, with a TTL
+  of 24 hours and a cleanup job ([bookings.md](bookings.md#idempotency)).
 
 The 30-minute grid is checked with `mod(extract(epoch FROM start_at), 1800) = 0`, which also
 rejects fractional seconds (`17:00:00.400`). Rules that depend on the current settings (booking

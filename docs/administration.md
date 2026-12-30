@@ -53,7 +53,7 @@ nothing changes. `%` and `_` in `q` are plain characters. Search is not accent-i
 
 `GET /admin/customers` matches the full number exactly, active customer accounts only, and
 returns `{ items: [{ id, fullName, phone }] }`: the counter can attach a booking to the account
-(M6) without browsing the customer list (BR-32).
+(front-desk module) without browsing the customer list (BR-32).
 
 ## Role changes and locks
 
@@ -166,7 +166,8 @@ These rules hold only if every writer takes the settings row in the global lock 
   see [courts-and-pricing.md](courts-and-pricing.md#locks)).
 - **M6 booking creation** reads the settings `FOR SHARE` before checking the hours and inserting:
   a booking being created and an opening-hours change wait for each other, so no booking slips in
-  outside hours that were just narrowed.
+  outside hours that were just narrowed (implemented in M6, see
+  [bookings.md](bookings.md#transaction-and-locks)).
 
 ## Web app
 

@@ -5,13 +5,24 @@ for a court in a few steps. Staff run the front desk from a live schedule grid, 
 revenue and court utilization.
 
 > **Status:** under active development. The project foundation (M1), the database schema (M2),
-> accounts with sign-in and roles (M3), user management with facility settings (M4) and courts,
-> maintenance, prices and price quotes (M5) exist today: there is no booking, payment or
-> reporting feature yet. Those are built module by module; see the [roadmap](#roadmap). By design, CourtHub
-> will never process real money: online payments are planned against the VNPay **sandbox** and a
-> demo wallet.
+> accounts with sign-in and roles (M3), user management with facility settings (M4), courts,
+> maintenance, prices and price quotes (M5) and online booking with a deposit hold (M6) exist
+> today. Paying the deposit, counter operations, cancellation and reports do not exist yet; they
+> are built module by module, see the [roadmap](#roadmap). By design, CourtHub will never process
+> real money: online payments are planned against the VNPay **sandbox** and a demo wallet.
 
-## What works today (M1–M5)
+## What works today (M1–M6)
+
+- **Online booking (M6).** A signed-in customer sees the free courts of a date, gets the price of
+  a slot with the deposit, the hold and the cancellation terms, and books it: the booking holds the
+  court for a few minutes while it waits for the deposit, then expires on its own (paying the
+  deposit comes with M9). Every rule is checked again on the server under row locks taken in one
+  global order, the price is recomputed and must match the one the customer confirmed, and the
+  price is frozen on the booking. Two customers on one slot get one booking and one clear
+  refusal; a retried request (double click, timeout, lost response) never books twice, thanks to
+  an `Idempotency-Key`. The customer follows the hold with a countdown on the server's clock and
+  sees their bookings. Details, examples and the lock timelines in
+  [docs/bookings.md](docs/bookings.md).
 
 - **Courts and maintenance (M5).** Admins add courts (a fixed upper-case code), edit them and
   deactivate or reactivate them; a court is never deleted, and deactivation is refused, with the
@@ -191,6 +202,19 @@ described in [docs/authentication.md](docs/authentication.md).
 Rules, error codes, locking and concurrency are described in
 [docs/administration.md](docs/administration.md).
 
+### Online booking
+
+| Endpoint               | Roles     | Purpose                                                   |
+| ---------------------- | --------- | --------------------------------------------------------- |
+| `GET /availability`    | signed in | Free time of the active courts on a date (`date`, pages)  |
+| `POST /pricing/quote`  | signed in | Price of a slot, with the booking terms and a fingerprint |
+| `POST /bookings`       | Customer  | Book a slot; requires an `Idempotency-Key` header         |
+| `GET /me/bookings`     | Customer  | Own bookings, newest first (`status`, pages)              |
+| `GET /me/bookings/:id` | Customer  | One own booking with its status history                   |
+
+Request and response examples, every error code, the retry rules and the transaction design are
+in [docs/bookings.md](docs/bookings.md).
+
 ## Getting started
 
 ### Prerequisites
@@ -233,11 +257,11 @@ uses that port, pick a free one **before the first `pnpm db:up`**:
 
 Each app reads its own `.env` file; the committed `.env.example` files document every variable.
 
-| File            | Used by              | Main variables                                                                                                                    |
-| --------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `.env`          | `docker-compose.yml` | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT`                                                              |
-| `apps/api/.env` | API, seed, e2e tests | `DATABASE_URL`, `TEST_DATABASE_URL`, `SEED_DEMO_PASSWORD`, `JWT_ACCESS_SECRET`, `APP_ORIGINS`, `TRUST_PROXY`, `PORT`, `LOG_LEVEL` |
-| `apps/web/.env` | Web app              | `API_INTERNAL_URL`, `NEXT_TELEMETRY_DISABLED`                                                                                     |
+| File            | Used by              | Main variables                                                                                                                                                       |
+| --------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.env`          | `docker-compose.yml` | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT`                                                                                                 |
+| `apps/api/.env` | API, seed, e2e tests | `DATABASE_URL`, `TEST_DATABASE_URL`, `SEED_DEMO_PASSWORD`, `JWT_ACCESS_SECRET`, `APP_ORIGINS`, `TRUST_PROXY`, `BOOKING_EXPIRY_INTERVAL_SECONDS`, `PORT`, `LOG_LEVEL` |
+| `apps/web/.env` | Web app              | `API_INTERNAL_URL`, `NEXT_TELEMETRY_DISABLED`                                                                                                                        |
 
 `TEST_DATABASE_URL` is used only by `pnpm test:e2e`. It must name a database ending in `_test`
 that differs from `DATABASE_URL`; the tests refuse to start otherwise. `NEXT_TELEMETRY_DISABLED=1`
@@ -252,6 +276,10 @@ generates a random one. The seed refuses to run with `NODE_ENV=production`.
 generates one). `APP_ORIGINS` lists the web origins allowed to call the cookie endpoints
 `/api/v1/auth/*`. `TRUST_PROXY` says which proxies may report the client IP used by the rate
 limits; the default `loopback` fits the Next.js server forwarding `/api/*` on the same machine.
+
+`BOOKING_EXPIRY_INTERVAL_SECONDS` (default 60, `0` = off) is how often the API marks unpaid holds
+`EXPIRED` and deletes idempotency keys older than 24 hours; see
+[docs/bookings.md](docs/bookings.md#the-job).
 
 After pulling a version that adds variables, `pnpm setup:env --add-missing` appends the new ones
 to your existing `.env` files (generating secrets where needed) without touching the others.
@@ -297,8 +325,9 @@ every push to `main` and on every pull request.
 | M2      | Database schema, migrations and demo data                         | Done      |
 | M3      | Authentication (JWT access + rotating refresh tokens) and roles   | Done      |
 | M4      | User management, customer lookup and facility settings            | Done      |
-| M5      | Courts, maintenance, price table, holidays and price quotes       | In review |
-| M6–M8   | Booking engine, booking UI, front-desk operations, extra time     | Planned   |
+| M5      | Courts, maintenance, price table, holidays and price quotes       | Done      |
+| M6      | Booking engine: availability, online booking with a hold, expiry  | In review |
+| M7–M8   | Booking UI, front-desk operations, extra time                     | Planned   |
 | M9      | CourtHub wallet, VNPay sandbox, combined payments, reconciliation | Planned   |
 | M10     | Reports                                                           | Planned   |
 | M11–M13 | Customer and admin interfaces                                     | Planned   |

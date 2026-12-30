@@ -42,6 +42,12 @@ export function minuteLabel(minute: number): string {
   return `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
 }
 
+/** "05:30" → 330; the inverse of minuteLabel. */
+export function minuteOfLabel(label: string): number {
+  const [hours = '', minutes = ''] = label.split(':');
+  return Number(hours) * 60 + Number(minutes);
+}
+
 /**
  * The instant at `minute` of the Vietnam day `date`, with an explicit +07:00 offset as the API
  * requires; 24:00 is written as 00:00 of the next day.

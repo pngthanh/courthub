@@ -70,6 +70,26 @@ export const ErrorCode = {
   DurationOutOfRange: 'DURATION_OUT_OF_RANGE',
   /** 422: the date of a price quote is in the past or too far ahead. */
   QuoteDateOutOfRange: 'QUOTE_DATE_OUT_OF_RANGE',
+
+  // Online booking (M6)
+  /** 400: the Idempotency-Key header is missing or malformed. */
+  IdempotencyKeyInvalid: 'IDEMPOTENCY_KEY_INVALID',
+  /** 409: the Idempotency-Key was already used for a different request. */
+  IdempotencyKeyReused: 'IDEMPOTENCY_KEY_REUSED',
+  /** 409: another booking holds the court during the requested time. */
+  BookingSlotTaken: 'BOOKING_SLOT_TAKEN',
+  /** 409: the court is closed for maintenance during the requested time. */
+  CourtUnderMaintenance: 'COURT_UNDER_MAINTENANCE',
+  /** 409: the court is inactive and takes no booking. */
+  CourtNotBookable: 'COURT_NOT_BOOKABLE',
+  /** 409: the price or the terms changed since the quote; details carry the new quote. */
+  PriceChanged: 'PRICE_CHANGED',
+  /** 409: the customer already has the maximum number of bookings waiting for a deposit. */
+  PendingLimitReached: 'PENDING_LIMIT_REACHED',
+  /** 422: the start is in the past or closer than the minimum lead time. */
+  BookingTooSoon: 'BOOKING_TOO_SOON',
+  /** 422: the date is in the past or after the last bookable date. */
+  BookingDateOutOfRange: 'BOOKING_DATE_OUT_OF_RANGE',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

@@ -4,7 +4,7 @@ import { DayType } from '../../../generated/prisma/enums';
 import { IsCalendarDate } from '../../courts/dto/calendar-date.validator';
 
 /** "HH:mm" on the half hour, 00:00–24:00. */
-const HALF_HOUR = /^(?:(?:[01]\d|2[0-3]):(?:00|30)|24:00)$/;
+export const HALF_HOUR = /^(?:(?:[01]\d|2[0-3]):(?:00|30)|24:00)$/;
 
 export class QuoteRequestDto {
   @ApiProperty({ example: '2027-01-06', description: 'Vietnam date' })
@@ -32,6 +32,23 @@ export class QuoteSegmentDto {
 
   @ApiProperty({ example: 30_000, description: 'minutes × pricePerHour ÷ 60' })
   amount!: number;
+}
+
+export class BookingTermsDto {
+  @ApiProperty({ example: 10, description: 'How long a new booking waits for its deposit' })
+  holdMinutes!: number;
+
+  @ApiProperty({
+    example: '2027-01-05T08:30:00.000Z',
+    description: 'Start − cancellation cut-off; may already be past for a booking that starts soon',
+  })
+  cancelDeadlineAt!: string;
+
+  @ApiProperty({
+    example: 100,
+    description: 'Share of the amount paid refunded before the deadline',
+  })
+  refundPercent!: number;
 }
 
 export class QuoteDto {
@@ -70,6 +87,16 @@ export class QuoteDto {
 
   @ApiProperty({ example: '2027-01-05T03:12:00.000Z', description: 'Database time of the quote' })
   quotedAt!: string;
+
+  @ApiProperty({ type: BookingTermsDto, description: 'Terms a booking of this slot gets (M6)' })
+  terms!: BookingTermsDto;
+
+  @ApiProperty({
+    example: '0f4c…',
+    description:
+      'SHA-256 of the price and terms shown; send it as expectedFingerprint when booking (M6)',
+  })
+  fingerprint!: string;
 }
 
 export class BookingHoursDto {

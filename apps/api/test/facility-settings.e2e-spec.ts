@@ -21,8 +21,8 @@ import { waitForLockWaiters } from './support/locks';
 
 /**
  * Facility settings (API-46, API-47; FR-25, BR-33, BR-34; T-CFG-01, T-CFG-02) on the real
- * application and a migrated PostgreSQL schema. Bookings are inserted directly: the booking
- * module comes in M6, but the opening-hours check must already respect them.
+ * application and a migrated PostgreSQL schema. Bookings are inserted directly (fixtures), so
+ * these tests do not depend on the booking API (M6).
  */
 
 let t: AuthTestApp;

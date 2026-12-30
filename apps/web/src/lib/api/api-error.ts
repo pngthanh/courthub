@@ -52,3 +52,8 @@ export function isApiErrorBody(value: unknown): value is ApiErrorBody {
     typeof candidate.requestId === 'string'
   );
 }
+
+/** The code a text is chosen by, also for failures that never reached the API. */
+export function errorCodeOf(error: unknown): string {
+  return error instanceof ApiError ? error.code : ClientErrorCode.UnknownError;
+}

@@ -83,7 +83,7 @@ tokens above.
 | Textarea      | Multi-line field with the Input styles (M5: court description)                                         |
 | ListPager     | Previous / next links of a list whose page is in the address (M5)                                      |
 
-The booking grid is added with the module that needs it.
+The staff's booking grid is added with the module that needs it (front desk).
 
 ### Admin area (M4)
 
@@ -111,6 +111,32 @@ The booking grid is added with the module that needs it.
   it in a danger `Alert` with codes and Vietnam times.
 - The quote shows the day type as a badge, one row per price band, then total, deposit and rest,
   next to a note that a quote holds no court.
+
+### Online booking (M6)
+
+- One page, two columns from 1024 px (choice left, price and confirmation right, sticky), stacked
+  below. The choice is kept in the address, so a reload or a shared link shows it again.
+- Courts are radio cards: a free court for the chosen times can be picked; a busy one is shown
+  muted and disabled with "Không trống khung giờ này" (never why: another customer or a
+  maintenance reason is not the customer's business), and every card lists its free ranges.
+- The price card shows the day type badge, one row per band, total, deposit, rest, the hold
+  minutes and the cancellation deadline. It appears only for the exact slot and only after a
+  successful answer; while it loads a skeleton takes its place.
+- One primary button, "Xác nhận đặt sân". It is disabled until a free court and a price are
+  there, and while anything loads or the request runs ("Đang giữ chỗ…", spinner). When the
+  outcome is unknown it reads "Thử lại" and a warning alert says that a retry never books twice.
+  If the slot shows as taken meanwhile, the alert itself carries the button "Kiểm tra kết quả".
+- Refusals are danger alerts with a title that says what happened ("Khung giờ không còn trống",
+  "Giá đã thay đổi" with the old and new totals, "Đã đạt số lượt giữ chỗ tối đa" with a link to
+  the customer's bookings).
+- Booking states are badges with text: "Đang giữ chỗ, chờ đặt cọc" (warning), "Hết thời gian giữ
+  chỗ" (neutral), "Đã xác nhận" (success), "Đang chơi" (info), "Đã hoàn thành" (neutral), "Đã
+  hủy" and "Vắng mặt" (danger).
+- The hold countdown (`m:ss`, tabular figures) sits in a warning alert at the top of the booking,
+  with the end time written out; screen readers get the end time, not a number that changes every
+  second. No button promises a payment that does not exist yet: a note says the deposit cannot be
+  paid online in this version.
+- On phones the header keeps "Đặt sân" and the account menu; "Xem giá" moves into the menu.
 
 ### Forms
 

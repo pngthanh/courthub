@@ -3,7 +3,7 @@
  */
 import { createServer, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { apiGet } from './api-client';
+import { apiGet, apiRequest } from './api-client';
 import { ApiError } from './api-error';
 import { ResponseFormatError } from './response-format';
 
@@ -48,6 +48,30 @@ describe('apiGet', () => {
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/v1/health',
       expect.objectContaining({ method: 'GET', cache: 'no-store' }),
+    );
+  });
+
+  it('sends extra headers such as Idempotency-Key, never in place of its own', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(201, { id: 'b1' }));
+
+    await apiRequest('/bookings', {
+      method: 'POST',
+      body: { courtId: 'c1' },
+      parse: passThrough,
+      accessToken: 'token-1',
+      headers: { 'Idempotency-Key': 'k'.repeat(32), Accept: 'text/html' },
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/bookings',
+      expect.objectContaining({
+        headers: {
+          'Idempotency-Key': 'k'.repeat(32),
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer token-1',
+        },
+      }),
     );
   });
 

@@ -52,6 +52,18 @@ describe('navigation by role', () => {
     expect(canVisit('/admin/settings', Role.Admin)).toBe(true);
   });
 
+  it('keeps the booking pages for customers only (M6)', () => {
+    expect(canVisit('/booking?date=2027-01-06', Role.Customer)).toBe(true);
+    expect(canVisit('/me/bookings/9c9c9c9c-9c9c-4c9c-8c9c-9c9c9c9c9c9c', Role.Customer)).toBe(true);
+    expect(canVisit('/booking', Role.Staff)).toBe(false);
+    expect(canVisit('/me/bookings', Role.Admin)).toBe(false);
+    expect(canVisit('/bookings-guide', Role.Staff)).toBe(true);
+    expect(postSignInPath('/me/bookings', Role.Staff)).toBe('/admin');
+    expect(postSignInPath('/booking?date=2027-01-06', Role.Customer)).toBe(
+      '/booking?date=2027-01-06',
+    );
+  });
+
   it.each([
     ['/account', Role.Customer, '/account'],
     ['/admin', Role.Customer, '/'],
