@@ -147,8 +147,11 @@ never chooses whose data it reads.
   user signed out does not sign them back in.
 - `BroadcastChannel` tells the other tabs about a sign-in or sign-out (the event only, never a
   token), so signing out in one tab signs out all of them.
+- When the account of a tab changes, however the previous one left (sign-out, expired or revoked
+  session, a sign-in in another tab), the query cache and the keys kept in the tab are emptied
+  and the page starts anew: one account never sees data of another.
 - `RequireAuth` shows a page only to signed-in users with an allowed role: visitors go to
-  `/login?next=…`, customers who open `/admin` go to `/`, staff who open an admin-only page (M4)
+  `/login?next=…` (path and query string of the page), customers who open `/admin` go to `/`, staff who open an admin-only page (M4)
   go to `/admin`. This shapes navigation only; the API checks every request again.
 - When a tab comes back into view, `recheckSession()` asks `GET /me` (at most every 30 seconds),
   so a role change or a lock made by an admin from another device shows without waiting for the
