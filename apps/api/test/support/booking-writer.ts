@@ -11,8 +11,9 @@ import type { Client } from 'pg';
  *   check: court ACTIVE, no maintenance window overlaps, then INSERT (bookings_no_overlap last)
  *   COMMIT
  *
- * No booking API exists in M5; this only shows that a writer obeying the contract and the M5
- * endpoints never both pass their checks for the same court and time.
+ * Written in M5, before the booking API existed. The M5 suites keep it because it can stop
+ * between two steps; booking-concurrency.e2e-spec.ts races the real POST /bookings against the
+ * same endpoints.
  */
 export class ContractBookingWriter {
   private constructor(private readonly db: Client) {}

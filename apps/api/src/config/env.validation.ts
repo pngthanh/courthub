@@ -152,6 +152,18 @@ export class EnvironmentVariables {
   @IsString()
   @Validate(IsTrustProxyConstraint)
   TRUST_PROXY = 'loopback';
+
+  /**
+   * Seconds between two runs of the job that expires booking holds and deletes old idempotency
+   * keys (M6). 0 turns the job off (the e2e tests run it by hand); bookings still expire the
+   * holds that block their own slot, so a stopped job never blocks a booking.
+   */
+  @Expose()
+  @Transform(toInteger)
+  @IsInt()
+  @Min(0)
+  @Max(3600)
+  BOOKING_EXPIRY_INTERVAL_SECONDS = 60;
 }
 
 function describeErrors(errors: ValidationError[]): string {

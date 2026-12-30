@@ -2,20 +2,19 @@ import { Injectable } from '@nestjs/common';
 import { readDecisionTime } from '../../common/database/decision-time';
 import { runInTransaction, type TransactionClient } from '../../common/database/run-in-transaction';
 import type { AppException } from '../../common/errors/app.exception';
-import { CommonErrors } from '../../common/errors/common-errors';
 import { toException } from '../../common/errors/error-definition';
-import {
-  addDays,
-  formatMinute,
-  parseTimeOfDay,
-  SLOT_MINUTES,
-  vietnamDateOf,
-} from '../../common/time/vietnam-time';
+import { addDays, SLOT_MINUTES, vietnamDateOf } from '../../common/time/vietnam-time';
 import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { BookingHoursDto, QuoteDto, QuoteRequestDto } from './dto/quote.dto';
-import { dayTypeOf, PricingError, quotePrice } from './pricing';
 import { PricingErrors } from './pricing.errors';
+import {
+  openingAndDurationError,
+  type PricedSlot,
+  parseSlotTimes,
+  priceSlot,
+  SETTINGS_FOR_PRICING,
+} from './slot-pricing';
 
 /** A quote may be asked for today up to this many days ahead. */
 export const QUOTE_MAX_DAYS_AHEAD = 365;
@@ -29,8 +28,12 @@ type Outcome = { kind: 'done'; quote: QuoteDto } | { kind: 'rejected'; error: Ap
  *
  * Checked here because they decide whether the time can be priced: date (today … +365 days),
  * half-hour grid, opening hours, minimum and maximum duration. Not checked here because they only
- * apply when booking (M6): lead time, the booking window (maxAdvanceDays), free courts,
- * maintenance and the pending-hold limit. A quote holds nothing.
+ * apply when booking (BookingsService): lead time, the booking window (maxAdvanceDays), free
+ * courts, maintenance and the pending-hold limit. A quote holds nothing.
+ *
+ * Since M6 the answer also carries the booking terms (hold, cancellation deadline, refund) and a
+ * fingerprint of everything shown; POST /bookings recomputes both and refuses a booking whose
+ * price or terms changed since (409 PRICE_CHANGED).
  */
 @Injectable()
 export class QuoteService {
@@ -57,24 +60,7 @@ export class QuoteService {
   }
 
   async quote(input: QuoteRequestDto): Promise<QuoteDto> {
-    const startMinute = parseTimeOfDay(input.startTime);
-    const endMinute = parseTimeOfDay(input.endTime);
-    if (startMinute === undefined || endMinute === undefined) {
-      throw toException(CommonErrors.validationFailed, [
-        { field: 'startTime', messages: ['startTime and endTime must be HH:mm'] },
-      ]);
-    }
-    if (startMinute === 1440) {
-      throw toException(CommonErrors.validationFailed, [
-        { field: 'startTime', messages: ['startTime must be before 24:00'] },
-      ]);
-    }
-    if (endMinute <= startMinute) {
-      throw toException(CommonErrors.validationFailed, [
-        { field: 'endTime', messages: ['endTime must be after startTime'] },
-      ]);
-    }
-
+    const { startMinute, endMinute } = parseSlotTimes(input.startTime, input.endTime);
     const outcome = await runInTransaction(
       this.prisma,
       (tx) => this.decide(tx, input.date, startMinute, endMinute),
@@ -95,13 +81,7 @@ export class QuoteService {
     const now = await readDecisionTime(tx);
     const settings = await tx.facilitySettings.findUnique({
       where: { id: 1 },
-      select: {
-        openMinute: true,
-        closeMinute: true,
-        minDurationMinutes: true,
-        maxDurationMinutes: true,
-        depositPercent: true,
-      },
+      select: SETTINGS_FOR_PRICING,
     });
     if (settings === null) {
       return { kind: 'rejected', error: toException(PricingErrors.settingsMissing) };
@@ -118,65 +98,26 @@ export class QuoteService {
         }),
       };
     }
-    if (startMinute < settings.openMinute || endMinute > settings.closeMinute) {
-      return {
-        kind: 'rejected',
-        error: toException(PricingErrors.outsideOpeningHours, {
-          openingHours: `${formatMinute(settings.openMinute)}-${formatMinute(settings.closeMinute)}`,
-        }),
-      };
-    }
-    const duration = endMinute - startMinute;
-    if (duration < settings.minDurationMinutes || duration > settings.maxDurationMinutes) {
-      return {
-        kind: 'rejected',
-        error: toException(PricingErrors.durationOutOfRange, {
-          minDurationMinutes: settings.minDurationMinutes,
-          maxDurationMinutes: settings.maxDurationMinutes,
-        }),
-      };
+    const slotError = openingAndDurationError(settings, startMinute, endMinute);
+    if (slotError !== null) {
+      return { kind: 'rejected', error: slotError };
     }
 
-    const holiday = await tx.holiday.findUnique({
-      where: { date: new Date(`${date}T00:00:00.000Z`) },
-      select: { name: true },
-    });
-    const dayType = dayTypeOf(date, holiday !== null);
-    const bands = await tx.priceRule.findMany({
-      where: { dayType },
-      select: { startMinute: true, endMinute: true, pricePerHour: true },
-    });
-
-    try {
-      const quote = quotePrice({
-        date,
-        startMinute,
-        endMinute,
-        dayType,
-        bands,
-        depositPercent: settings.depositPercent,
-      });
-      return {
-        kind: 'done',
-        quote: { ...quote, holidayName: holiday?.name ?? null, quotedAt: now.toISOString() },
-      };
-    } catch (error) {
-      if (error instanceof PricingError) {
-        return {
-          kind: 'rejected',
-          error:
-            error.problem.kind === 'uncovered'
-              ? toException(PricingErrors.priceTableIncomplete, {
-                  dayTypes: [dayType],
-                  gaps: error.problem.gaps,
-                })
-              : toException(PricingErrors.priceTableInvalid, {
-                  dayType,
-                  reason: error.problem.kind,
-                }),
-        };
-      }
-      throw error;
+    const priced = await priceSlot(tx, settings, date, startMinute, endMinute);
+    if (priced.kind === 'rejected') {
+      return priced;
     }
+    return { kind: 'done', quote: toQuoteDto(priced, now) };
   }
+}
+
+/** The quote as the API returns it; the booking module reuses it for PRICE_CHANGED details. */
+export function toQuoteDto(priced: PricedSlot, now: Date): QuoteDto {
+  return {
+    ...priced.quote,
+    holidayName: priced.holidayName,
+    quotedAt: now.toISOString(),
+    terms: priced.terms,
+    fingerprint: priced.fingerprint,
+  };
 }

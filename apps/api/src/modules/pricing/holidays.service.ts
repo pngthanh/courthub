@@ -94,6 +94,12 @@ export class HolidaysService {
     let outcome: Outcome<T>;
     try {
       outcome = await runInTransaction(this.prisma, async (tx): Promise<Outcome<T>> => {
+        // Holidays decide the price of a day, like the bands and the deposit: every writer of
+        // pricing data locks the settings row FOR UPDATE, and a booking holds it FOR SHARE while
+        // it prices and inserts (M6). A holiday therefore lands entirely before or after a
+        // booking, never between the booking's price and its commit. Lock order: settings →
+        // actor.
+        await tx.$queryRaw`SELECT 1 FROM facility_settings WHERE id = 1 FOR UPDATE`;
         if (!(await this.users.lockActiveAdmin(tx, actorId))) {
           return { kind: 'rejected', error: toException(PricingErrors.notAdmin) };
         }

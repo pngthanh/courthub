@@ -70,4 +70,8 @@ export class AppConfigService {
   get secureCookies(): boolean {
     return this.isProduction;
   }
+
+  get bookingExpiryIntervalSeconds(): number {
+    return this.config.get('BOOKING_EXPIRY_INTERVAL_SECONDS', { infer: true });
+  }
 }

@@ -3,9 +3,10 @@ import type { BookingStatus, CourtStatus } from '../../generated/prisma/enums';
 import type { TransactionClient } from '../../common/database/run-in-transaction';
 
 /**
- * Locks and occupancy queries of one court. The booking module (M6) must use the same lock
- * before it checks maintenance and existing bookings and inserts a booking, so that a booking and
- * a maintenance window or a deactivation of the same court never pass their checks side by side.
+ * Locks and occupancy queries of one court. The booking module (M6, BookingsService) takes the
+ * same lock before it checks maintenance and existing bookings and inserts a booking, so that a
+ * booking and a maintenance window or a deactivation of the same court never pass their checks
+ * side by side.
  *
  * Lock order (global): idempotency key → facility_settings → user rows → court → booking.
  */
@@ -46,9 +47,10 @@ export interface OccupyingBooking {
  *
  * "Holds the court" is the business rule: CONFIRMED, CHECKED_IN, and PENDING_DEPOSIT whose hold
  * has not expired by `now`. The exclusion constraint bookings_no_overlap goes by status only: a
- * PENDING_DEPOSIT booking whose hold expired keeps blocking new bookings in the database until
- * the expiry job (M6) moves it to EXPIRED, but it no longer blocks a maintenance window or a
- * deactivation here, because those rows are going away and nobody can pay for them any more.
+ * PENDING_DEPOSIT booking whose hold expired keeps blocking new bookings in the database until it
+ * becomes EXPIRED (the expiry job, or the booking that wants the slot: bookings/hold-expiry.ts),
+ * but it no longer blocks a maintenance window or a deactivation here, because nobody can pay
+ * for it any more.
  * Bookings that already ended are ignored.
  */
 export async function occupyingBookings(

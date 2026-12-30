@@ -6,6 +6,7 @@ import { createValidationPipe } from './common/validation/create-validation-pipe
 import { AppConfigModule } from './config/app-config.module';
 import { AdminUsersModule } from './modules/admin-users/admin-users.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { BookingsModule } from './modules/bookings/bookings.module';
 import { CourtsModule } from './modules/courts/courts.module';
 import { FacilitySettingsModule } from './modules/facility-settings/facility-settings.module';
 import { PricingModule } from './modules/pricing/pricing.module';
@@ -33,6 +34,7 @@ import { PrismaModule } from './prisma/prisma.module';
     FacilitySettingsModule,
     CourtsModule,
     PricingModule,
+    BookingsModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
