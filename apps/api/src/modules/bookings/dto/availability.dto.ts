@@ -1,10 +1,18 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
-import { IsInt, IsOptional, Max, Min, Validate } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { IsInt, IsOptional, IsString, Max, MaxLength, Min, Validate } from 'class-validator';
 import { PageInfoDto } from '../../../common/pagination/pagination';
 import { IsCalendarDate } from '../../courts/dto/calendar-date.validator';
 
 export const AVAILABILITY_MAX_PAGE_SIZE = 50;
+
+function blankToUndefined({ value }: { value: unknown }): unknown {
+  if (typeof value !== 'string') {
+    return value;
+  }
+  const trimmed = value.normalize('NFC').trim();
+  return trimmed === '' ? undefined : trimmed;
+}
 
 export class AvailabilityQueryDto {
   @ApiProperty({ example: '2027-01-06', description: 'Vietnam date' })
@@ -26,6 +34,22 @@ export class AvailabilityQueryDto {
   @Min(1)
   @Max(AVAILABILITY_MAX_PAGE_SIZE)
   pageSize = 20;
+
+  /**
+   * Since M7: only the active courts whose code or name contains this text (case-insensitive),
+   * so a customer finds a court that is not on the first page without loading every page.
+   * Omitted (or blank): every active court, as in M6.
+   */
+  @ApiPropertyOptional({
+    description: 'Part of the court code or name, case-insensitive (since M7)',
+    example: 'sân 5',
+    maxLength: 50,
+  })
+  @IsOptional()
+  @Transform(blankToUndefined)
+  @IsString()
+  @MaxLength(50)
+  q?: string;
 }
 
 export class FreeRangeDto {
