@@ -1,7 +1,8 @@
 # Online booking
 
-Module M6, the booking engine. A signed-in, active **customer** sees which courts are free on a
-date, gets the price of a time slot, books it online and follows the hold until it ends. A new
+Module M6, the booking engine, and M7, its customer screens. A signed-in, active **customer**
+sees which courts are free on a date, gets the price of a time slot, books it online and follows
+the hold until it ends. A new
 booking waits for its deposit (`PENDING_DEPOSIT`) and holds the court for a few minutes.
 
 Not in this module: paying the deposit (online payment, wallet and VNPay come in M9), counter
@@ -35,10 +36,16 @@ Base path `/api/v1`. Errors use the common format (`statusCode`, `code`, `messag
 `requestId`, `timestamp`); `code` is stable. Swagger (`/api/docs`) documents every status of
 every endpoint.
 
-### `GET /availability?date=YYYY-MM-DD&page=1&pageSize=20`
+### `GET /availability?date=YYYY-MM-DD&page=1&pageSize=20&q=…`
 
 Free time of the active courts on one Vietnam date. `pageSize` is 1–50; courts are ordered by
 their display order, then code, then id, so paging never skips or repeats a court.
+
+`q` (optional, since M7) keeps only the courts whose code or name contains the text, in any
+letter case (`ILIKE`, with `%`, `_` and `\` taken literally). It is trimmed and NFC-normalised;
+blank means no filter; more than 50 characters answers `400 VALIDATION_ERROR`. `pagination`
+counts the matching courts. Without `q` the answer is exactly the M6 one, so older clients are
+not affected.
 
 ```json
 {
@@ -332,7 +339,11 @@ expired keys in batches (`FOR UPDATE SKIP LOCKED`, so it never waits for a reque
 - Kept in `sessionStorage` per account id (this tab, survives a reload); removed once the booking
   is made, on sign-out and when another account signs in. It holds ids, the date, the times,
   the fingerprint and the key: no token and no personal data. The choice is kept in the address
-  (`/booking?date=&start=&end=&court=`), so a reload rebuilds the same intent and finds its key.
+  (`/booking?date=&start=&end=&court=`, and `&step=confirm` while the confirmation is open, M7),
+  so a reload rebuilds the same intent, asks the price again and finds its key.
+- If the browser blocks storage or runs out of space, the current page keeps the latest request
+  in memory. Reloading may lose that request. Check **Lịch đặt của tôi** before trying again
+  if the browser lost the confirmation after sending a booking.
 
 ## Hold expiry
 
@@ -382,22 +393,69 @@ wait for the next tick.
   two different browsers sends two keys: the second gets `409 BOOKING_SLOT_TAKEN` (one court) or
   is limited by `maxPendingPerCustomer` (two courts), never a silent double booking of a court.
 - Staff cannot book for a customer yet (counter bookings, M8).
+- Suggestions after a conflict look only at the courts of the page on screen (10 courts, or the
+  search result); the page says which page and date were searched.
 
 ## Web app
 
-| Page                | Roles    | Notes                                                                                |
-| ------------------- | -------- | ------------------------------------------------------------------------------------ |
-| `/booking`          | Customer | Date, start, end, a free court; price, deposit, hold and cancellation terms; confirm |
-| `/me/bookings`      | Customer | Own bookings, newest first; status filter and page in the address                    |
-| `/me/bookings/[id]` | Customer | Code, state, hold countdown, amounts, price bands, history                           |
+| Page                | Roles    | Notes                                                                                     |
+| ------------------- | -------- | ----------------------------------------------------------------------------------------- |
+| `/booking`          | Customer | Date bar, grid of courts × 30-minute slots (or one court at a time), search, confirmation |
+| `/me/bookings`      | Customer | Own bookings, newest first; status filter and page in the address, "a–b of N"             |
+| `/me/bookings/[id]` | Customer | Code, state, hold countdown, amounts, price bands, history, refresh                       |
 
-Header: "Đặt sân" for visitors and customers (visitors are sent to the login page first), "Lịch
-đặt của tôi" and "Xem giá thuê sân" in the customer's account menu. Staff and admins opening a
-booking page are sent to the admin area. A price is shown only for the exact slot it was asked
-for and only after a successful answer (a failed refresh hides it); the confirm button stays
-disabled while a price or the court list is loading or failed, and while a request runs.
+Header: "Đặt sân" for visitors and customers (visitors are sent to the login page first, and come
+back to the same address with its query string), "Lịch đặt của tôi" and "Xem giá thuê sân" in
+the customer's account menu. Staff and admins opening a booking page are sent to the admin area.
+
+### `/booking` (M7)
+
+1. **Date.** Previous/next buttons, the date field and seven quick days, all bounded by
+   `earliestDate`–`latestDate` of the last answer (before the first answer: the Vietnam date of
+   `GET /pricing/hours` to 60 days later). The schedule is asked for 250 ms after the date stops
+   changing, so clicking "next day" four times sends one request; requests for dates the
+   customer left are cancelled.
+2. **Court and start.** One page of 10 courts per request. Wide screens show a grid (rows =
+   courts, columns = 30-minute slots from `openMinute` to `closeMinute`, which may be 24:00);
+   phones start with "Theo sân" (one court, start times grouped by morning/afternoon/evening).
+   A cell is `start` (a booking of `minDurationMinutes` fits), `short` (free, too little time
+   before the next booking or closing), `busy` or `past` (before `earliestStartAt`). Paging and
+   the court search (`q`, sent on "Tìm" only) clear the choice.
+3. **Duration and summary.** From `minDurationMinutes` to `maxDurationMinutes` by 30 minutes,
+   within the free range. Nothing is priced yet: choosing cells sends no request.
+4. **Confirmation dialog.** "Tiếp tục" opens it (`&step=confirm` in the address, Back closes it)
+   and asks `POST /pricing/quote` once. It shows court, date, time, price bands, total, deposit,
+   balance, hold and cancellation terms; "Xác nhận giữ chỗ" sends the quote's fingerprint with
+   the intent's key. While the request runs the dialog cannot be closed.
+5. **Outcomes.** Success opens the booking. `PRICE_CHANGED` shows the new price in the dialog to
+   confirm again (new key). `BOOKING_SLOT_TAKEN` (or the court under maintenance or no longer
+   bookable) and window errors (`BOOKING_TOO_SOON`, `BOOKING_DATE_OUT_OF_RANGE`, …) close the dialog, refresh that date and offer up to 5 free slots near the wanted one (same
+   duration if possible), from the page on screen. An unknown outcome keeps the key: "Thử lại".
+
+A price is shown only for the exact slot it was asked for and only after a successful answer (a
+failed refresh hides it); the confirm button stays disabled while a price is loading or failed,
+and while a request runs.
+
+### `/me/bookings` and `/me/bookings/[id]` (M7)
+
+- The list says which bookings of how many it shows; a page past the end offers the first page.
+- A `PENDING_DEPOSIT` booking whose hold has ended (`holdActive: false`) reads "Hết giờ giữ chỗ,
+  đang chờ xác nhận" and the page asks again every 15 s; "Hết hạn giữ chỗ" is shown only once the
+  server answers `EXPIRED`. The countdown runs on `serverTime`/`holdExpiresAt` and is checked
+  again at 0, on reload and when the tab comes back into view.
+- Screen readers hear the countdown at 5 minutes, 1 minute and at the end only (a polite live
+  region), not every second.
+- A failed refresh keeps the last answer on screen with a warning; "Làm mới trạng thái" asks
+  again.
 
 ## Tests
+
+- Web (M7): the grid logic (`slot-grid.test.ts`: half-hour grid, durations, opening and closing,
+  24:00, lead time, suggestions), the address, the date bar, grid keyboard and cell names, and the
+  page with a fake API: one schedule request after a quick date change, no quote per cell, paging
+  and search, empty/full/failed schedule, stale quote, conflict and suggestions, double click, an
+  unknown outcome retried with the same key after a reload, reload of the dialog on a slot taken
+  meanwhile, the Vietnam date of the server, money, hold expiry and announcements.
 
 - Unit (API): booking rules (lead time, window, code alphabet, free ranges), view mapping
   (`holdActive`, `24:00`, no contact fields), terms and fingerprint, idempotency helpers (canonical
