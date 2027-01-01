@@ -40,15 +40,15 @@ function slotOf(userId: string): string {
 }
 
 function read(userId: string): StoredIntent | undefined {
-  const fromMemory = memory.get(userId);
-  const store = storage();
-  if (store === undefined) {
-    return fromMemory;
-  }
+  // A quota error can leave an older request in storage.
+  return memory.get(userId) ?? readStoredIntent(userId);
+}
+
+function readStoredIntent(userId: string): StoredIntent | undefined {
   try {
-    const raw = store.getItem(slotOf(userId));
-    if (raw === null) {
-      return fromMemory;
+    const raw = storage()?.getItem(slotOf(userId));
+    if (raw === null || raw === undefined) {
+      return undefined;
     }
     const value = JSON.parse(raw) as Partial<StoredIntent>;
     if (typeof value.intent === 'string' && typeof value.key === 'string') {
@@ -56,7 +56,15 @@ function read(userId: string): StoredIntent | undefined {
     }
     return undefined;
   } catch {
-    return fromMemory;
+    return undefined;
+  }
+}
+
+function removeStoredIntent(userId: string): void {
+  try {
+    storage()?.removeItem(slotOf(userId));
+  } catch {
+    // Storage may be disabled for this tab.
   }
 }
 
@@ -65,7 +73,11 @@ function write(userId: string, value: StoredIntent): void {
   try {
     storage()?.setItem(slotOf(userId), JSON.stringify(value));
   } catch {
-    // Memory still has it for this page.
+    // Keep the same retry key across reloads if only the sent flag failed to persist.
+    const previous = readStoredIntent(userId);
+    if (previous !== undefined && previous.key !== value.key) {
+      removeStoredIntent(userId);
+    }
   }
 }
 
@@ -132,11 +144,7 @@ export function unsettledBooking(userId: string): NewBooking | undefined {
 /** The booking was made (or the intent was abandoned): the next booking gets a new key. */
 export function forgetIntent(userId: string): void {
   memory.delete(userId);
-  try {
-    storage()?.removeItem(slotOf(userId));
-  } catch {
-    // Nothing else to clean.
-  }
+  removeStoredIntent(userId);
 }
 
 /** On sign-out: no key of any account stays in this tab. */

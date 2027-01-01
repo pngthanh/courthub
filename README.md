@@ -6,13 +6,20 @@ revenue and court utilization.
 
 > **Status:** under active development. The project foundation (M1), the database schema (M2),
 > accounts with sign-in and roles (M3), user management with facility settings (M4), courts,
-> maintenance, prices and price quotes (M5) and online booking with a deposit hold (M6) exist
-> today. Paying the deposit, counter operations, cancellation and reports do not exist yet; they
-> are built module by module, see the [roadmap](#roadmap). By design, CourtHub will never process
-> real money: online payments are planned against the VNPay **sandbox** and a demo wallet.
+> maintenance, prices and price quotes (M5), online booking with a deposit hold (M6) and its
+> customer screens (M7) exist today. Paying the deposit, counter operations, cancellation and
+> reports do not exist yet; they are built module by module, see the [roadmap](#roadmap). By
+> design, CourtHub will never process real money: online payments are planned against the VNPay
+> **sandbox** and a demo wallet.
 
-## What works today (M1–M6)
+## What works today (M1–M7)
 
+- **Booking screens (M7).** The customer picks a Vietnam date, then a start on a grid of courts ×
+  30-minute slots (one court at a time on phones), with paging and a court search for large
+  facilities; the price is asked once, in a confirmation dialog that survives a reload. If the
+  slot is taken meanwhile, the schedule refreshes and nearby free slots are suggested. "Lịch đặt
+  của tôi" shows each hold with its countdown and waits for the server before calling it expired.
+  See the web app part of [docs/bookings.md](docs/bookings.md).
 - **Online booking (M6).** A signed-in customer sees the free courts of a date, gets the price of
   a slot with the deposit, the hold and the cancellation terms, and books it: the booking holds the
   court for a few minutes while it waits for the deposit, then expires on its own (paying the
@@ -326,8 +333,9 @@ every push to `main` and on every pull request.
 | M3      | Authentication (JWT access + rotating refresh tokens) and roles   | Done      |
 | M4      | User management, customer lookup and facility settings            | Done      |
 | M5      | Courts, maintenance, price table, holidays and price quotes       | Done      |
-| M6      | Booking engine: availability, online booking with a hold, expiry  | In review |
-| M7–M8   | Booking UI, front-desk operations, extra time                     | Planned   |
+| M6      | Booking engine: availability, online booking with a hold, expiry  | Done      |
+| M7      | Customer booking screens: date, grid, confirmation, my bookings   | In review |
+| M8      | Front-desk operations, extra time                                 | Planned   |
 | M9      | CourtHub wallet, VNPay sandbox, combined payments, reconciliation | Planned   |
 | M10     | Reports                                                           | Planned   |
 | M11–M13 | Customer and admin interfaces                                     | Planned   |

@@ -72,12 +72,15 @@ export async function resetPrices(
 
 let lastCourt = 0;
 
-export async function createCourt(prisma: PrismaClient): Promise<{ id: string; name: string }> {
+export async function createCourt(
+  prisma: PrismaClient,
+  overrides: { code?: string; name?: string } = {},
+): Promise<{ id: string; name: string }> {
   lastCourt += 1;
   return prisma.court.create({
     data: {
-      code: `T${String(lastCourt).padStart(3, '0')}`,
-      name: `Sân thử ${lastCourt}`,
+      code: overrides.code ?? `T${String(lastCourt).padStart(3, '0')}`,
+      name: overrides.name ?? `Sân thử ${lastCourt}`,
       sortOrder: lastCourt,
     },
     select: { id: true, name: true },

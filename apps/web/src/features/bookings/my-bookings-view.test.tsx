@@ -1,10 +1,11 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { resetSessionStore } from '@/lib/auth/session-store';
 import { CUSTOMER, FakeApi, sessionReply } from '@/test-support/fake-api';
 import { booking } from '@/test-support/m6-fixtures';
 import { navigation } from '@/test-support/next-navigation';
 import { renderSettled } from '@/test-support/render';
 import { MyBookingsView, myBookingsHref, readMyBookingsParams } from './my-bookings-view';
+import { EXPIRY_RECHECK_MS } from './use-bookings';
 
 jest.mock('next/navigation', () => jest.requireActual('../../test-support/next-navigation').mock);
 
@@ -44,12 +45,86 @@ describe('MyBookingsView', () => {
     expect(list).toHaveTextContent('15:30–16:30');
     expect(list).toHaveTextContent('Tổng 80.000 đ');
     expect(list).toHaveTextContent('Đang giữ chỗ, chờ đặt cọc');
-    // An ended hold reads as ended even before the job marks it EXPIRED.
-    expect(list).toHaveTextContent('Hết thời gian giữ chỗ');
+    // An ended hold no longer reads as held, but EXPIRED only once the server says so (M7).
+    expect(list).toHaveTextContent('Hết giờ giữ chỗ, đang chờ xác nhận');
     expect(screen.getByRole('link', { name: /CH7K3M9Q2X/ })).toHaveAttribute(
       'href',
       '/me/bookings/9c9c9c9c-9c9c-4c9c-8c9c-9c9c9c9c9c9c',
     );
+  });
+
+  it('says which bookings of how many are shown, with the hold left from the server clock', async () => {
+    jest.useFakeTimers({ now: new Date('2027-01-05T05:00:00.000Z'), advanceTimers: true });
+    try {
+      navigation.reset('/me/bookings', 'page=2');
+      new FakeApi().on('POST /auth/refresh', sessionReply(CUSTOMER)).on('GET /me/bookings', {
+        status: 200,
+        body: {
+          items: [booking({ serverTime: '2027-01-05T03:04:00.000Z' })],
+          pagination: { page: 2, pageSize: 10, totalItems: 11, totalPages: 2 },
+          serverTime: '2027-01-05T03:04:00.000Z',
+        },
+      });
+      await renderSettled(<MyBookingsView />);
+      expect(await screen.findByTestId('my-bookings-range')).toHaveTextContent(
+        'Lượt 11–11 trên 11',
+      );
+      // Six minutes left by the server's clock, whatever the device says.
+      expect(screen.getByTestId('list-hold-left')).toHaveTextContent(
+        /Cọc 24\.000 đ trong (6:00|5:59)/,
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('a page past the end offers the first page', async () => {
+    navigation.reset('/me/bookings', 'page=9');
+    new FakeApi().on('POST /auth/refresh', sessionReply(CUSTOMER)).on('GET /me/bookings', {
+      status: 200,
+      body: {
+        items: [],
+        pagination: { page: 9, pageSize: 10, totalItems: 3, totalPages: 1 },
+        serverTime: '2027-01-05T03:00:00.000Z',
+      },
+    });
+    await renderSettled(<MyBookingsView />);
+    expect(await screen.findByRole('link', { name: 'Về trang đầu' })).toHaveAttribute(
+      'href',
+      '/me/bookings',
+    );
+  });
+
+  it('asks again while a hold has ended and the server has not confirmed it yet', async () => {
+    jest.useFakeTimers({ advanceTimers: true });
+    try {
+      let calls = 0;
+      const api = new FakeApi()
+        .on('POST /auth/refresh', sessionReply(CUSTOMER))
+        .on('GET /me/bookings', () => {
+          calls += 1;
+          return pageOf([
+            booking(calls === 1 ? { holdActive: false } : { holdActive: false, status: 'EXPIRED' }),
+          ]);
+        });
+      await renderSettled(<MyBookingsView />);
+      expect(await screen.findByTestId('my-bookings')).toHaveTextContent(
+        'Hết giờ giữ chỗ, đang chờ xác nhận',
+      );
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(EXPIRY_RECHECK_MS);
+      });
+      // Inside the list: the status filter has an option with the same words.
+      expect(
+        await within(screen.getByTestId('my-bookings')).findByText('Hết hạn giữ chỗ'),
+      ).toBeInTheDocument();
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(EXPIRY_RECHECK_MS * 2);
+      });
+      expect(api.calls.filter((call) => call.path.startsWith('/me/bookings'))).toHaveLength(2);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('says what to do when there is nothing yet', async () => {

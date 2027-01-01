@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { readDecisionTime } from '../../common/database/decision-time';
+import { containsPattern } from '../../common/database/like-pattern';
 import { runInTransaction, type TransactionClient } from '../../common/database/run-in-transaction';
 import { toException } from '../../common/errors/error-definition';
 import { pageInfo } from '../../common/pagination/pagination';
@@ -32,8 +33,8 @@ interface BusyRow {
  * Free time of the active courts on one Vietnam date, for choosing a slot. Information at the
  * moment of reading only: POST /bookings checks everything again under its locks.
  *
- * One REPEATABLE READ snapshot and three set-based queries per page (courts, maintenance,
- * bookings), whatever the number of courts. Nothing about other customers or the reason of a
+ * One REPEATABLE READ snapshot and four set-based queries per page (courts, their count,
+ * maintenance, bookings), whatever the number of courts. Nothing about other customers or the reason of a
  * maintenance leaves this method: only free minute ranges.
  */
 @Injectable()
@@ -75,16 +76,18 @@ export class AvailabilityService {
       endMinute: settings.closeMinute,
     };
 
-    const [courts, total] = await Promise.all([
-      tx.court.findMany({
-        where: { status: 'ACTIVE' },
-        select: { id: true, code: true, name: true },
-        orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }, { id: 'asc' }],
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
-      }),
-      tx.court.count({ where: { status: 'ACTIVE' } }),
+    // Ordered like the schedule grid (sort order, code, id), so pages never skip or repeat.
+    const filter = courtFilter(query.q);
+    const [courts, counted] = await Promise.all([
+      tx.$queryRaw<{ id: string; code: string; name: string }[]>`
+        SELECT id, code, name FROM courts
+        WHERE status = 'ACTIVE' ${filter}
+        ORDER BY sort_order, code, id
+        LIMIT ${query.pageSize} OFFSET ${(query.page - 1) * query.pageSize}`,
+      tx.$queryRaw<{ total: number }[]>`
+        SELECT count(*)::int AS total FROM courts WHERE status = 'ACTIVE' ${filter}`,
     ]);
+    const total = counted[0]?.total ?? 0;
 
     const busy = new Map<string, MinuteRange[]>(courts.map((court) => [court.id, []]));
     if (courts.length > 0) {
@@ -128,6 +131,18 @@ export class AvailabilityService {
       serverTime: now.toISOString(),
     };
   }
+}
+
+/**
+ * The search of M7: code or name contains `q`, any letter case. The pattern escapes LIKE
+ * wildcards ("C_1" finds the literal "C_1") and is always a query parameter.
+ */
+function courtFilter(q: string | undefined): Prisma.Sql {
+  if (q === undefined) {
+    return Prisma.empty;
+  }
+  const pattern = containsPattern(q);
+  return Prisma.sql`AND (code ILIKE ${pattern} OR name ILIKE ${pattern})`;
 }
 
 /** First bookable minute of `date` given the earliest allowed start (1440 = none that day). */

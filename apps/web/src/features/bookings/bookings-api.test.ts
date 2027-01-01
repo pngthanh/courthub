@@ -20,6 +20,12 @@ import {
 } from './bookings-api';
 
 describe('booking response checks', () => {
+  it.each([0, 15, 60])('rejects a %i-minute step before building the grid', (slotMinutes) => {
+    expect(() => parseAvailability({ ...availability(), slotMinutes })).toThrow(
+      'Unsupported booking slot duration',
+    );
+  });
+
   it('reads availability, quotes, bookings and details', () => {
     expect(parseAvailability(availability()).courts[1]?.freeRanges).toEqual([
       { startMinute: 300, endMinute: 1380 },
@@ -94,10 +100,12 @@ describe('booking calls', () => {
           serverTime: '2027-01-05T03:00:00.000Z',
         },
       });
-    await fetchAvailability('2027-01-06', 1);
+    await fetchAvailability({ date: '2027-01-06', page: 1 });
+    await fetchAvailability({ date: '2027-01-06', page: 2, q: 'mái che' });
     await fetchMyBookings({ page: 2, status: 'PENDING_DEPOSIT' });
     expect(api.calls.map((call) => call.path)).toEqual([
-      '/availability?date=2027-01-06&page=1&pageSize=50',
+      '/availability?date=2027-01-06&page=1&pageSize=10',
+      '/availability?date=2027-01-06&page=2&pageSize=10&q=m%C3%A1i+che',
       '/me/bookings?page=2&pageSize=10&status=PENDING_DEPOSIT',
     ]);
   });

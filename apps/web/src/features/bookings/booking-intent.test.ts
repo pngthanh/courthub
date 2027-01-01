@@ -91,6 +91,38 @@ describe('booking intent keys', () => {
     expect(Object.keys(window.sessionStorage)).toEqual(['unrelated']);
   });
 
+  it('keeps the new request in memory when storage still contains a previous key', () => {
+    const oldKey = keyForIntent(CUSTOMER.id, intentOf(BOOKING));
+    const next = { ...BOOKING, expectedFingerprint: FINGERPRINT_B };
+    const intent = intentOf(next);
+    const setItem = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError');
+    });
+    try {
+      const key = keyForIntent(CUSTOMER.id, intent);
+      markIntentSent(CUSTOMER.id, intent, true);
+      expect(key).not.toBe(oldKey);
+      expect(window.sessionStorage.length).toBe(0);
+      expect(unsettledBooking(CUSTOMER.id)).toEqual(next);
+      expect(keyForIntent(CUSTOMER.id, intent)).toBe(key);
+    } finally {
+      setItem.mockRestore();
+    }
+  });
+
+  it('preserves the retry key across reloads if only the sent flag cannot be saved', async () => {
+    const intent = intentOf(BOOKING);
+    const key = keyForIntent(CUSTOMER.id, intent);
+    jest.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+      throw new Error('QuotaExceededError');
+    });
+    markIntentSent(CUSTOMER.id, intent, true);
+    expect(unsettledBooking(CUSTOMER.id)).toEqual(BOOKING);
+    jest.resetModules();
+    const fresh = await import('./booking-intent');
+    expect(fresh.keyForIntent(CUSTOMER.id, intent)).toBe(key);
+  });
+
   it('still keeps one key per intent when storage refuses to write', () => {
     const setItem = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('QuotaExceededError');

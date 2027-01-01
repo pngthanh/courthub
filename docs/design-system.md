@@ -129,14 +129,48 @@ The staff's booking grid is added with the module that needs it (front desk).
 - Refusals are danger alerts with a title that says what happened ("Khung giờ không còn trống",
   "Giá đã thay đổi" with the old and new totals, "Đã đạt số lượt giữ chỗ tối đa" with a link to
   the customer's bookings).
-- Booking states are badges with text: "Đang giữ chỗ, chờ đặt cọc" (warning), "Hết thời gian giữ
-  chỗ" (neutral), "Đã xác nhận" (success), "Đang chơi" (info), "Đã hoàn thành" (neutral), "Đã
-  hủy" and "Vắng mặt" (danger).
+- Booking states are badges with text: "Đang giữ chỗ, chờ đặt cọc" (warning), "Hết giờ giữ chỗ,
+  đang chờ xác nhận" (neutral, hold over but not yet `EXPIRED` on the server), "Hết hạn giữ chỗ"
+  (neutral), "Đã xác nhận" (success), "Đang chơi" (info), "Đã hoàn thành" (neutral), "Đã hủy" and
+  "Vắng mặt" (danger).
 - The hold countdown (`m:ss`, tabular figures) sits in a warning alert at the top of the booking,
   with the end time written out; screen readers get the end time, not a number that changes every
   second. No button promises a payment that does not exist yet: a note says the deposit cannot be
   paid online in this version.
 - On phones the header keeps "Đặt sân" and the account menu; "Xem giá" moves into the menu.
+
+### Booking screens (M7)
+
+The M6 radio cards and start/end lists are replaced by the steps below; badges, alerts, money
+and the countdown keep the M6 rules above.
+
+- **Date bar.** Icon buttons "Ngày trước"/"Ngày sau" (accessible names), the native date field
+  with `min`/`max` from the API, and seven quick days ("Hôm nay", "Ngày mai", then T2…CN) as
+  toggle buttons with `aria-pressed`. A polite line repeats the chosen date and the window.
+- **Slot grid** (`SlotGridView`). An ARIA `grid`: a sticky first column with the court name and
+  code, one column per 30-minute slot, hour headers. Each cell is a button named
+  "Sân 2, 15:30–16:00, còn trống, chọn làm giờ bắt đầu" (or "đã kín", "không đủ thời lượng tối
+  thiểu…", "không còn đặt được", "đang chọn"). States are not colour only: a check icon on the
+  chosen slots, a cross and a hatched pattern on taken ones, muted for past ones; a legend sits
+  under the grid. One Tab stop; arrows, Home/End and Ctrl+Home/End move; Enter/Space choose.
+  The grid scrolls sideways inside its card, never the page.
+- **Per-court list** (`CourtSlotList`, default under 768 px). A court select that says how many
+  starts are free, then start times as toggle chips grouped Sáng/Chiều/Tối, with a check icon on
+  the chosen one. Same actions and content as the grid.
+- **Pages and search.** "Sân a–b trên N · trang x/y" with "Trang trước"/"Trang sau"; a search form
+  (`role="search"`) sent with its button only; "Bỏ tìm “…”" clears it.
+- **Summary card.** Court, date, time "(giờ Việt Nam)", a duration select ("1 giờ 30 phút (đến
+  17:00)") and one primary button "Tiếp tục".
+- **Confirmation dialog** (`components/ui/dialog.tsx`, Radix). Title "Kiểm tra và giữ chỗ" gets
+  the focus on open; focus is trapped; Escape, the close button and "Quay lại chọn giờ" close it
+  and return the focus to "Tiếp tục" (or to the conflict alert). While the booking request runs
+  it cannot be closed. On phones the content scrolls and the footer with the primary action stays
+  at the bottom of the dialog.
+- **Conflict.** A danger alert that takes the focus, then "Gợi ý khung còn trống gần 15:30 (1
+  giờ)" with the scope searched ("Tìm trong 10 sân của trang 1/3, ngày …") and up to five buttons
+  "Sân 4 · 15:30–16:30".
+- **Booking detail.** An actions bar: "Làm mới trạng thái", "Đặt thêm sân" and "Cập nhật lúc …
+  (giờ máy chủ)". A failed refresh is a warning above the last known data, not an error page.
 
 ### Forms
 

@@ -171,6 +171,28 @@ describe('availability', () => {
     await apiCall(t, 'get', `/availability?date=${date}&pageSize=51`, customerToken).expect(400);
   });
 
+  it('finds courts by code or name, any letter case, wildcards taken literally (M7)', async () => {
+    const date = wednesday();
+    const a = await createCourt(t.prisma, { code: 'Z9_A', name: 'Sân Mái Che' });
+    const b = await createCourt(t.prisma, { code: 'Z9XB', name: 'Sân ngoài trời' });
+    const ids = async (extra: string) =>
+      (await availability(date, extra)).courts.map((court) => court.id);
+    expect(await ids('&q=z9')).toEqual([a.id, b.id]);
+    expect(await ids(`&q=${encodeURIComponent('MÁI CHE')}`)).toEqual([a.id]);
+    // "_" and "%" are letters here, not LIKE wildcards.
+    expect(await ids('&q=Z9_')).toEqual([a.id]);
+    expect(await ids(`&q=${encodeURIComponent('%')}`)).toEqual([]);
+    // Blank is no filter (M6 behaviour); only active courts are searched.
+    expect(await ids('&q=%20%20')).toEqual([a.id, b.id]);
+    await t.prisma.court.update({ where: { id: b.id }, data: { status: CourtStatus.INACTIVE } });
+    const found = await availability(date, '&q=z9');
+    expect(found.courts.map((court) => court.id)).toEqual([a.id]);
+    expect(found.pagination).toMatchObject({ totalItems: 1, totalPages: 1 });
+    await apiCall(t, 'get', `/availability?date=${date}&q=${'x'.repeat(51)}`, customerToken).expect(
+      400,
+    );
+  });
+
   it('starts today at the earliest allowed start and refuses dates out of the window', async () => {
     await resetSettings(t.prisma, { openMinute: 0, closeMinute: 1440, minLeadMinutes: 60 });
     await createCourt(t.prisma);

@@ -1,57 +1,64 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { CalendarCheck, ChevronLeft, ChevronRight, Info, Loader2, RefreshCw } from 'lucide-react';
-import Link from 'next/link';
+import { ChevronLeft, ChevronRight, LayoutGrid, List, RefreshCw, Search, X } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useSession } from '@/components/providers/auth-provider';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { DAY_TYPE_LABEL } from '@/features/pricing/prices-api';
 import type { BookingHours } from '@/features/pricing/quote-api';
 import { useBookingHours } from '@/features/pricing/use-booking-hours';
-import { errorCodeOf } from '@/lib/api/api-error';
+import { ApiError, errorCodeOf } from '@/lib/api/api-error';
 import { getErrorMessage } from '@/lib/api/error-messages';
 import { MY_BOOKINGS_PATH } from '@/lib/auth/roles';
-import { formatDateTime } from '@/lib/format';
-import { formatMoney } from '@/lib/money';
-import { formatCalendarDate, isCalendarDate, minuteLabel, weekdayLabel } from '@/lib/vietnam-time';
+import { useDebouncedValue } from '@/lib/use-debounced-value';
 import {
-  type BookingChoice,
-  bookingChoiceHref,
-  choiceOf,
-  effectiveChoice,
-  endOptions,
-  freeTimeLabel,
-  isFree,
-  quoteRequestOf,
-  readBookingChoice,
-  startOptions,
-} from './booking-choice';
+  addDays,
+  formatCalendarDate,
+  isCalendarDate,
+  minuteLabel,
+  weekdayLabel,
+} from '@/lib/vietnam-time';
+import {
+  type BookingAddress,
+  bookingAddressHref,
+  MAX_SEARCH_LENGTH,
+  readBookingAddress,
+} from './booking-address';
+import type { BookingChoice } from './booking-choice';
+import { BookingConfirmDialog } from './booking-confirm-dialog';
 import {
   forgetIntent,
+  unsettledBooking,
   intentOf,
   keyForIntent,
   markIntentSent,
-  unsettledBooking,
 } from './booking-intent';
 import { type BookingFailure, bookingFailureOf } from './booking-outcome';
 import {
   type Availability,
-  type BookingQuote,
+  type CourtAvailability,
   createBooking,
   type NewBooking,
 } from './bookings-api';
-import { PriceTable } from './price-table';
+import { CourtSlotList } from './court-slot-list';
+import { DateBar } from './date-bar';
 import {
-  availabilityQueryKey,
+  canBook,
+  durationLabel,
+  durationOptions,
+  startMinutes,
+  suggestAlternatives,
+} from './slot-grid';
+import { GridLegend, type GridSelection, SlotGridView } from './slot-grid-view';
+import {
+  availabilityDateKey,
   BOOKINGS_QUERY_KEY,
   quoteQueryKey,
   useAvailability,
@@ -61,99 +68,112 @@ import {
 /** A POST /bookings without an answer by then is treated as "outcome unknown" (retry, same key). */
 export const CREATE_BOOKING_TIMEOUT_MS = 20_000;
 
-function durationLabel(minutes: number): string {
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  if (hours === 0) {
-    return `${rest} phút`;
-  }
-  return rest === 0 ? `${hours} giờ` : `${hours} giờ ${rest} phút`;
+/** How long the date must stay the same before the schedule of that date is asked for. */
+export const DATE_SETTLE_MS = 250;
+
+/** Until the first answer gives the real window, dates up to this far are accepted (setting maximum). */
+const FALLBACK_ADVANCE_DAYS = 60;
+
+type ScheduleView = 'grid' | 'list';
+
+function errorDetails(error: unknown): unknown {
+  return error instanceof ApiError ? error.details : undefined;
 }
 
-function CourtPicker({
+/** The window (earliestDate, latestDate) a refusal of the API names, if it names one. */
+function windowOf(details: unknown): { earliestDate: string; latestDate: string } | undefined {
+  if (typeof details !== 'object' || details === null) {
+    return undefined;
+  }
+  const { earliestDate, latestDate } = details as Record<string, unknown>;
+  return typeof earliestDate === 'string' &&
+    typeof latestDate === 'string' &&
+    isCalendarDate(earliestDate) &&
+    isCalendarDate(latestDate)
+    ? { earliestDate, latestDate }
+    : undefined;
+}
+
+function initialView(): ScheduleView {
+  // Wide screens start with the grid, phones with one court at a time; the customer can switch.
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return 'grid';
+  }
+  return window.matchMedia('(min-width: 768px)').matches ? 'grid' : 'list';
+}
+
+interface Conflict {
+  message: string;
+  wanted: { courtId: string; start: number; duration: number };
+}
+
+function CourtSearch({ query, onSearch }: { query: string; onSearch: (text: string) => void }) {
+  // Keep keystrokes local so editing the search does not re-render the court grid.
+  const [searchText, setSearchText] = useState(query);
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const text = searchText.normalize('NFC').trim().slice(0, MAX_SEARCH_LENGTH);
+    setSearchText(text);
+    onSearch(text);
+  };
+  return (
+    <form role="search" className="flex flex-wrap items-end gap-2" onSubmit={submit}>
+      <div className="grid gap-1">
+        <Label htmlFor="court-search">Tìm sân theo tên hoặc mã</Label>
+        <Input
+          id="court-search"
+          className="w-56"
+          maxLength={MAX_SEARCH_LENGTH}
+          value={searchText}
+          placeholder="Ví dụ: C03, mái che"
+          onChange={(event) => {
+            setSearchText(event.target.value);
+          }}
+        />
+      </div>
+      <Button type="submit" variant="outline">
+        <Search aria-hidden="true" />
+        Tìm
+      </Button>
+      {query !== '' && (
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => {
+            setSearchText('');
+            onSearch('');
+          }}
+        >
+          <X aria-hidden="true" />
+          Bỏ tìm “{query}”
+        </Button>
+      )}
+    </form>
+  );
+}
+
+function PageNav({
   availability,
-  choice,
   page,
   onPage,
-  onPick,
 }: {
   availability: Availability;
-  choice: BookingChoice;
   page: number;
   onPage: (page: number) => void;
-  onPick: (courtId: string) => void;
 }) {
-  const start = choice.start === '' ? undefined : Number(choice.start);
-  const end = choice.end === '' ? undefined : Number(choice.end);
-  const timesChosen = start !== undefined && end !== undefined;
-  const { totalPages } = availability.pagination;
-
-  if (availability.courts.length === 0) {
-    return (
-      <p
-        className="rounded-md border border-dashed p-4 text-sm text-muted-foreground"
-        role="status"
-      >
-        Hiện chưa có sân nào nhận đặt. Vui lòng quay lại sau.
-      </p>
-    );
-  }
-
+  const { totalPages, totalItems, pageSize } = availability.pagination;
+  const first = totalItems === 0 ? 0 : (page - 1) * pageSize + 1;
+  const last = Math.min(page * pageSize, totalItems);
   return (
-    <fieldset className="grid gap-2" data-testid="court-picker">
-      <legend className="mb-2 text-sm font-medium">Chọn sân</legend>
-      {!timesChosen && (
-        <p className="text-sm text-muted-foreground">
-          Chọn giờ bắt đầu và kết thúc để xem sân nào còn trống trong khung giờ đó.
-        </p>
-      )}
-      <ul className="grid gap-2 sm:grid-cols-2">
-        {availability.courts.map((court) => {
-          const free = timesChosen && isFree(court.freeRanges, start, end);
-          const id = `court-${court.id}`;
-          return (
-            <li key={court.id}>
-              <label
-                htmlFor={id}
-                data-court-option={court.code}
-                data-free={free ? 'true' : 'false'}
-                className={
-                  free
-                    ? 'flex min-h-16 cursor-pointer items-start gap-3 rounded-md border border-input bg-card p-3 has-checked:border-primary has-checked:bg-accent has-focus-visible:ring-2 has-focus-visible:ring-ring'
-                    : 'flex min-h-16 items-start gap-3 rounded-md border bg-muted/50 p-3 text-muted-foreground'
-                }
-              >
-                <input
-                  id={id}
-                  type="radio"
-                  name="court"
-                  value={court.id}
-                  className="mt-1 size-4 accent-primary"
-                  checked={choice.court === court.id}
-                  disabled={!free}
-                  onChange={() => {
-                    onPick(court.id);
-                  }}
-                />
-                <span className="grid gap-0.5 text-sm">
-                  <span className="font-medium text-foreground">
-                    {court.name}{' '}
-                    <span className="font-normal text-muted-foreground">({court.code})</span>
-                  </span>
-                  {timesChosen && (
-                    <span className={free ? 'font-medium text-success-subtle-foreground' : ''}>
-                      {free ? 'Còn trống khung giờ này' : 'Không trống khung giờ này'}
-                    </span>
-                  )}
-                  <span className="text-xs">Giờ trống: {freeTimeLabel(court)}</span>
-                </span>
-              </label>
-            </li>
-          );
-        })}
-      </ul>
+    <nav
+      aria-label="Trang danh sách sân"
+      className="flex flex-wrap items-center justify-between gap-3"
+    >
+      <p className="text-sm text-muted-foreground" data-testid="court-range">
+        Sân {first}–{last} trên {totalItems} · trang {page}/{Math.max(totalPages, 1)}
+      </p>
       {totalPages > 1 && (
-        <nav aria-label="Trang danh sách sân" className="flex items-center justify-between gap-3">
+        <div className="flex gap-2">
           <Button
             type="button"
             variant="outline"
@@ -166,9 +186,6 @@ function CourtPicker({
             <ChevronLeft aria-hidden="true" />
             Trang trước
           </Button>
-          <p className="text-sm text-muted-foreground">
-            Trang {page} / {totalPages}
-          </p>
           <Button
             type="button"
             variant="outline"
@@ -181,87 +198,12 @@ function CourtPicker({
             Trang sau
             <ChevronRight aria-hidden="true" />
           </Button>
-        </nav>
+        </div>
       )}
-    </fieldset>
+    </nav>
   );
 }
 
-function QuoteSummary({ quote }: { quote: BookingQuote }) {
-  return (
-    <div className="grid gap-4" data-testid="booking-quote">
-      <p className="flex flex-wrap items-center gap-2 text-sm">
-        <Badge
-          variant={quote.dayType === 'HOLIDAY' ? 'warning' : 'info'}
-          data-testid="booking-day-type"
-        >
-          {DAY_TYPE_LABEL[quote.dayType]}
-        </Badge>
-        <span className="text-muted-foreground">
-          {weekdayLabel(quote.date)}, {formatCalendarDate(quote.date)} ·{' '}
-          {durationLabel(quote.durationMinutes)}
-          {quote.holidayName !== null && ` · ${quote.holidayName}`}
-        </span>
-      </p>
-      <PriceTable date={quote.date} segments={quote.segments} />
-      <dl className="grid gap-2 text-sm">
-        <div className="flex justify-between gap-3 text-base font-semibold">
-          <dt>Tổng tiền</dt>
-          <dd className="tabular-nums" data-testid="booking-total">
-            {formatMoney(quote.totalAmount)}
-          </dd>
-        </div>
-        <div className="flex justify-between gap-3">
-          <dt>Tiền cọc ({quote.depositPercent}%)</dt>
-          <dd className="tabular-nums" data-testid="booking-deposit">
-            {formatMoney(quote.depositAmount)}
-          </dd>
-        </div>
-        <div className="flex justify-between gap-3">
-          <dt>Còn lại khi đến sân</dt>
-          <dd className="tabular-nums">{formatMoney(quote.remainingAmount)}</dd>
-        </div>
-      </dl>
-      <ul className="grid list-disc gap-1 pl-5 text-sm text-muted-foreground">
-        <li>
-          Sau khi xác nhận, sân được giữ cho bạn{' '}
-          <strong className="font-medium text-foreground" data-testid="booking-hold-minutes">
-            {quote.terms.holdMinutes} phút
-          </strong>{' '}
-          (không quá giờ bắt đầu) để đặt cọc.
-        </li>
-        <li>
-          Hủy trước {formatDateTime(quote.terms.cancelDeadlineAt)} được hoàn{' '}
-          {quote.terms.refundPercent}% tiền đã trả.
-        </li>
-      </ul>
-    </div>
-  );
-}
-
-function failureTitle(failure: BookingFailure): string {
-  switch (failure.kind) {
-    case 'unknown':
-      return 'Chưa rõ kết quả đặt sân';
-    case 'price-changed':
-      return 'Giá đã thay đổi';
-    case 'slot-gone':
-      return 'Khung giờ không còn trống';
-    case 'limit':
-      return 'Đã đạt số lượt giữ chỗ tối đa';
-    case 'session':
-      return 'Cần đăng nhập lại';
-    case 'window':
-    case 'refused':
-      return 'Chưa đặt được sân';
-  }
-}
-
-/**
- * An unanswered request that differs from the current confirmation. The slot may be taken by
- * that very request, or its price may have changed. Resending the original request returns the
- * booking if there is one.
- */
 function UnansweredRequest({
   request,
   sending,
@@ -293,73 +235,187 @@ function BookingForm({ hours, userId }: { hours: BookingHours; userId: string })
   const searchParams = useSearchParams();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [choice, setChoice] = useState<BookingChoice>(() =>
-    readBookingChoice(searchParams, hours.today),
-  );
-  const [page, setPage] = useState(1);
+  const [initial] = useState<BookingAddress>(() => readBookingAddress(searchParams, hours.today));
+  const [choice, setChoice] = useState<BookingChoice>(initial.choice);
+  const [page, setPage] = useState(initial.page);
+  const [q, setQ] = useState(initial.q);
+  const [view, setView] = useState<ScheduleView>(initialView);
   const [failure, setFailure] = useState<BookingFailure>();
+  const [conflict, setConflict] = useState<Conflict>();
   const [previousTotal, setPreviousTotal] = useState<number>();
   const [sending, setSending] = useState(false);
+  // Set once the booking is made: the page is about to open it, and must not rewrite the address
+  // meanwhile (that would cancel the navigation). Cleared when the page shows again: Next keeps
+  // visited pages alive (Activity) and re-runs their effects when the customer comes Back.
+  const leaving = useRef(false);
+  useEffect(() => {
+    leaving.current = false;
+  }, []);
   // A second click while the first request runs does nothing (the button is disabled too).
   const inFlight = useRef(false);
+  // The dialog was opened by a pushState of this page: closing it goes back in history, so the
+  // browser's Back button and "Quay lại chọn giờ" do the same thing.
+  const openedHere = useRef(false);
+  const continueRef = useRef<HTMLButtonElement>(null);
+  const conflictRef = useRef<HTMLDivElement>(null);
+
+  // The step lives in the address (see booking-address.ts): Back closes the dialog, a reload opens it.
+  const confirmStep = searchParams.get('step') === 'confirm';
 
   const date = isCalendarDate(choice.date) ? choice.date : undefined;
-  const availabilityQuery = useAvailability(date, page);
-  const availability = availabilityQuery.isSuccess ? availabilityQuery.data : undefined;
-  const current = effectiveChoice(choice, availability);
-  const request = quoteRequestOf(current);
-  const quoteQuery = useBookingQuote(request);
-  // Only a successful answer for exactly this slot is shown: after a failed refresh TanStack Query
-  // keeps the old data next to the error, which must never be offered for confirmation.
-  const quote = quoteQuery.isSuccess ? quoteQuery.data : undefined;
-
-  // The address follows the choice, so a reload shows it again (and finds its stored key).
-  const href = bookingChoiceHref(availability === undefined ? choice : current);
-  useEffect(() => {
-    window.history.replaceState(window.history.state, '', href);
-  }, [href]);
-
-  const booking: NewBooking | undefined =
-    request !== undefined && quote !== undefined && current.court !== ''
-      ? { ...request, courtId: current.court, expectedFingerprint: quote.fingerprint }
+  const queryDate = useDebouncedValue(date, DATE_SETTLE_MS);
+  const availabilityQuery = useAvailability(queryDate, page, q);
+  const answer = availabilityQuery.data;
+  // Only the answer for the date on screen: while another date settles or loads, nothing of the
+  // previous date is shown as if it were this one.
+  const availability =
+    answer !== undefined && !availabilityQuery.isPlaceholderData && answer.date === date
+      ? answer
       : undefined;
+  const window_ = answer ??
+    windowOf(errorDetails(availabilityQuery.error)) ?? {
+      earliestDate: hours.today,
+      latestDate: addDays(hours.today, FALLBACK_ADVANCE_DAYS),
+    };
+
+  const court = availability?.courts.find((entry) => entry.id === choice.court);
+  const start = choice.start === '' ? undefined : Number(choice.start);
+  const end = choice.end === '' ? undefined : Number(choice.end);
+  const selection: GridSelection | undefined =
+    availability !== undefined &&
+    court !== undefined &&
+    start !== undefined &&
+    end !== undefined &&
+    canBook(court, start, end - start, availability)
+      ? { courtId: court.id, start, end }
+      : undefined;
+  // A choice that the current schedule no longer allows (taken meanwhile, lead time passed): it is
+  // kept to suggest something near it, never offered for confirmation.
+  const staleChoice =
+    availability !== undefined &&
+    choice.court !== '' &&
+    start !== undefined &&
+    end !== undefined &&
+    selection === undefined;
+
+  const dialogOpen = confirmStep && selection !== undefined;
+  const request =
+    selection === undefined
+      ? undefined
+      : {
+          date: choice.date,
+          startTime: minuteLabel(selection.start),
+          endTime: minuteLabel(selection.end),
+        };
+  const quoteQuery = useBookingQuote(dialogOpen ? request : undefined);
+  // Only a successful answer for exactly this slot: after a failed refresh TanStack Query keeps the
+  // old data next to the error, which must never be offered for confirmation.
+  const quote = quoteQuery.isSuccess ? quoteQuery.data : undefined;
+  const booking: NewBooking | undefined =
+    request !== undefined && quote !== undefined && selection !== undefined
+      ? { ...request, courtId: selection.courtId, expectedFingerprint: quote.fingerprint }
+      : undefined;
+  // One pending key per account. A refreshed quote for the same slot can have a new fingerprint.
   const earlier = unsettledBooking(userId);
   const unsettled =
     earlier !== undefined && booking !== undefined && intentOf(earlier) === intentOf(booking);
   const unanswered = unsettled ? undefined : earlier;
-  // The tab stores one key per account. Settle the previous request before taking a new key.
-  const ready =
-    booking !== undefined &&
-    unanswered === undefined &&
-    !quoteQuery.isFetching &&
-    !availabilityQuery.isFetching;
 
-  const change = (next: Partial<BookingChoice>) => {
-    setFailure(undefined);
-    setPreviousTotal(undefined);
-    if (next.date !== undefined && next.date !== choice.date) {
-      setPage(1);
+  // The address follows the page state, so a reload or the way back from the login page shows it.
+  const href = bookingAddressHref({
+    choice,
+    page,
+    q,
+    confirm: confirmStep && (availability === undefined || selection !== undefined),
+  });
+  useEffect(() => {
+    if (!leaving.current && `${window.location.pathname}${window.location.search}` !== href) {
+      window.history.replaceState(null, '', href);
     }
-    setChoice((previous) => {
-      const merged = { ...previous, ...next };
-      if (next.start !== undefined && availability !== undefined && merged.start !== '') {
-        // Keep the end if it still fits after the new start, otherwise propose the shortest slot.
-        const begin = Number(merged.start);
-        const ends = endOptions(begin, availability);
-        if (!ends.includes(Number(merged.end))) {
-          merged.end = ends[0] === undefined ? '' : String(ends[0]);
-        }
-      }
-      return merged;
+  }, [href]);
+
+  const clearMessages = () => {
+    setFailure(undefined);
+    setConflict(undefined);
+    setPreviousTotal(undefined);
+  };
+
+  const changeDate = (next: string) => {
+    clearMessages();
+    // Same court and times on another day, if the customer had chosen some: kept when still free.
+    setChoice((previous) => ({ ...previous, date: next }));
+  };
+
+  const changePage = (next: number) => {
+    clearMessages();
+    setPage(next);
+    setChoice((previous) => ({ date: previous.date, start: '', end: '', court: '' }));
+  };
+
+  const search = (text: string) => {
+    setQ(text);
+    changePage(1);
+  };
+
+  const pickStart = (target: CourtAvailability, minute: number) => {
+    if (availability === undefined) {
+      return;
+    }
+    clearMessages();
+    const options = durationOptions(target, minute, availability);
+    const wanted = selection === undefined ? undefined : selection.end - selection.start;
+    const duration = wanted !== undefined && options.includes(wanted) ? wanted : options[0];
+    if (duration === undefined) {
+      return;
+    }
+    setChoice({
+      date: choice.date,
+      court: target.id,
+      start: String(minute),
+      end: String(minute + duration),
     });
   };
 
-  /** Sends a booking request and acts on the answer: the booking's page, or what to do instead. */
-  const send = async (wanted: NewBooking) => {
-    if (inFlight.current) {
+  const pickDuration = (duration: number) => {
+    if (selection === undefined) {
+      return;
+    }
+    clearMessages();
+    setChoice({ ...choice, end: String(selection.start + duration) });
+  };
+
+  const openConfirm = () => {
+    if (selection === undefined) {
+      return;
+    }
+    setFailure(undefined);
+    setPreviousTotal(undefined);
+    openedHere.current = true;
+    window.history.pushState(null, '', bookingAddressHref({ choice, page, q, confirm: true }));
+  };
+
+  const closeConfirm = () => {
+    if (openedHere.current) {
+      openedHere.current = false;
+      window.history.back();
+    } else {
+      window.history.replaceState(
+        null,
+        '',
+        bookingAddressHref({ choice, page, q, confirm: false }),
+      );
+    }
+  };
+
+  const send = async (wanted: NewBooking, checking: boolean) => {
+    if (inFlight.current || leaving.current) {
       return;
     }
     const intent = intentOf(wanted);
+    const pending = unsettledBooking(userId);
+    if (pending !== undefined && intentOf(pending) !== intent) {
+      return;
+    }
     inFlight.current = true;
     setSending(true);
     setFailure(undefined);
@@ -372,7 +428,11 @@ function BookingForm({ hours, userId }: { hours: BookingHours; userId: string })
         AbortSignal.timeout(CREATE_BOOKING_TIMEOUT_MS),
       );
       forgetIntent(userId);
+      leaving.current = true;
       void queryClient.invalidateQueries({ queryKey: BOOKINGS_QUERY_KEY });
+      // Back from the booking page returns to ?step=confirm of a slot that is now taken (by this
+      // booking): the dialog does not reopen, the schedule shows the slot as taken.
+      openedHere.current = false;
       router.push(`${MY_BOOKINGS_PATH}/${created.id}?created=1`);
     } catch (error) {
       const result = bookingFailureOf(error);
@@ -380,298 +440,411 @@ function BookingForm({ hours, userId }: { hours: BookingHours; userId: string })
         // A final refusal: the server kept nothing, not even the key.
         markIntentSent(userId, intent, false);
       }
+      // A previous request can concern a different slot. Its reply must not change this selection.
+      if (checking) {
+        if (result.kind !== 'unknown') {
+          forgetIntent(userId);
+          void queryClient.invalidateQueries({ queryKey: availabilityDateKey(wanted.date) });
+          void queryClient.invalidateQueries({ queryKey: quoteQueryKey(wanted) });
+          setFailure(result);
+        }
+        return;
+      }
       if (result.kind === 'price-changed') {
         forgetIntent(userId);
-        setPreviousTotal(
-          quote?.fingerprint === wanted.expectedFingerprint ? quote.totalAmount : undefined,
-        );
+        setPreviousTotal(quote?.totalAmount);
         if (result.quote !== undefined) {
           // Show the new price for this slot; confirming it is a new decision with a new key.
           queryClient.setQueryData(quoteQueryKey(wanted), result.quote);
         } else {
           void queryClient.invalidateQueries({ queryKey: quoteQueryKey(wanted) });
         }
+        setFailure(result);
+      } else if (result.kind === 'slot-gone' || result.kind === 'window') {
+        // Back to the schedule, refreshed, with slots near this one to choose from.
+        forgetIntent(userId);
+        if (selection !== undefined) {
+          setConflict({
+            message: result.message,
+            wanted: {
+              courtId: selection.courtId,
+              start: selection.start,
+              duration: selection.end - selection.start,
+            },
+          });
+        }
+        setChoice((previous) => ({ date: previous.date, start: '', end: '', court: '' }));
+        void queryClient.invalidateQueries({ queryKey: availabilityDateKey(wanted.date) });
+        closeConfirm();
+      } else {
+        setFailure(result);
       }
-      if (result.kind === 'slot-gone' || result.kind === 'window') {
-        setChoice((previous) => ({ ...previous, court: '' }));
-        void queryClient.invalidateQueries({ queryKey: availabilityQueryKey(wanted.date, page) });
-      }
-      setFailure(result);
     } finally {
       inFlight.current = false;
       setSending(false);
     }
   };
 
-  /** Its slot becomes the choice again, so a refusal is about what the page shows. */
-  const retryUnanswered = (wanted: NewBooking) => {
-    setChoice(choiceOf(wanted));
-    void send(wanted);
-  };
+  const recovery =
+    unanswered === undefined ? undefined : (
+      <UnansweredRequest
+        request={unanswered}
+        sending={sending}
+        onRetry={() => void send(unanswered, true)}
+      />
+    );
 
-  const starts = availability === undefined ? [] : startOptions(choice.date, availability);
-  const ends =
-    availability === undefined || current.start === ''
-      ? []
-      : endOptions(Number(current.start), availability);
-  const latestDate = availability?.latestDate;
+  // Without a valid choice the dialog cannot show: a reload with ?step=confirm on a slot that is
+  // gone lands on the schedule (with suggestions).
+  const scheduleHref = bookingAddressHref({ choice, page, q, confirm: false });
+  const confirmImpossible = confirmStep && availability !== undefined && selection === undefined;
+  useEffect(() => {
+    if (confirmImpossible && !leaving.current) {
+      openedHere.current = false;
+      window.history.replaceState(null, '', scheduleHref);
+    }
+  }, [confirmImpossible, scheduleHref]);
+
+  const wanted =
+    conflict?.wanted ??
+    (staleChoice && start !== undefined && end !== undefined
+      ? { courtId: choice.court, start, duration: end - start }
+      : undefined);
+  const refreshing = availabilityQuery.isFetching;
+  const alternatives =
+    wanted !== undefined && availability !== undefined && !refreshing
+      ? suggestAlternatives(availability, wanted)
+      : [];
+
+  const target =
+    selection !== undefined && court !== undefined
+      ? {
+          courtName: court.name,
+          courtCode: court.code,
+          date: choice.date,
+          start: selection.start,
+          end: selection.end,
+        }
+      : undefined;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-start">
+    <div className="grid gap-6">
       <Card>
-        <CardHeader>
-          <CardTitle>Chọn ngày, giờ và sân</CardTitle>
-          <CardDescription>
-            Giờ Việt Nam. Mỗi lượt từ {durationLabel(hours.minDurationMinutes)} đến{' '}
-            {durationLabel(hours.maxDurationMinutes)}, bắt đầu theo mốc 30 phút.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-5">
-          <div className="grid gap-2">
-            <Label htmlFor="booking-date">Ngày chơi</Label>
-            <Input
-              id="booking-date"
-              type="date"
-              min={hours.today}
-              max={latestDate}
-              value={choice.date}
-              onChange={(event) => {
-                change({ date: event.target.value });
-              }}
-            />
-            <p className="text-sm text-muted-foreground">
-              {date === undefined
-                ? 'Chọn một ngày.'
-                : `${weekdayLabel(date)}, ${formatCalendarDate(date)}.`}
-              {latestDate !== undefined && ` Đặt trước được đến ${formatCalendarDate(latestDate)}.`}
-            </p>
-          </div>
+        <CardContent className="grid gap-6">
+          <DateBar
+            date={choice.date}
+            earliestDate={window_.earliestDate}
+            latestDate={window_.latestDate}
+            onChange={changeDate}
+          />
 
-          {availabilityQuery.isPending && date !== undefined ? (
-            <div role="status" className="grid gap-3">
-              <span className="sr-only">Đang tải sân trống…</span>
-              <Skeleton className="h-10 w-full" />
-              <Skeleton className="h-32 w-full" />
-            </div>
-          ) : availabilityQuery.isError ? (
-            <Alert variant="danger">
-              <AlertTitle>Chưa tải được sân trống</AlertTitle>
-              <AlertDescription>
-                <p>{getErrorMessage(errorCodeOf(availabilityQuery.error))}</p>
+          <section aria-labelledby="booking-slots-heading" className="grid gap-4">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <h2 id="booking-slots-heading" className="text-base font-semibold">
+                2. Chọn sân và giờ bắt đầu
+              </h2>
+              <div className="flex rounded-md border p-0.5" role="group" aria-label="Cách xem lịch">
                 <Button
-                  variant="outline"
+                  type="button"
                   size="sm"
-                  onClick={() => void availabilityQuery.refetch()}
-                  disabled={availabilityQuery.isFetching}
+                  variant={view === 'grid' ? 'default' : 'ghost'}
+                  aria-pressed={view === 'grid'}
+                  onClick={() => {
+                    setView('grid');
+                  }}
                 >
-                  <RefreshCw aria-hidden="true" />
-                  Thử lại
+                  <LayoutGrid aria-hidden="true" />
+                  Lưới
                 </Button>
-              </AlertDescription>
-            </Alert>
-          ) : availability !== undefined ? (
-            <>
-              {starts.length === 0 ? (
-                <p
-                  className="rounded-md border border-dashed p-4 text-sm text-muted-foreground"
-                  role="status"
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={view === 'list' ? 'default' : 'ghost'}
+                  aria-pressed={view === 'list'}
+                  onClick={() => {
+                    setView('list');
+                  }}
                 >
-                  Ngày này không còn giờ nào đặt được (đã qua giờ hoặc quá gần giờ đóng cửa). Vui
-                  lòng chọn ngày khác.
-                </p>
-              ) : (
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="grid gap-2">
-                    <Label htmlFor="booking-start">Giờ bắt đầu</Label>
-                    <NativeSelect
-                      id="booking-start"
-                      value={current.start}
-                      onChange={(event) => {
-                        change({ start: event.target.value });
-                      }}
-                    >
-                      <option value="">Chọn giờ</option>
-                      {starts.map((minute) => (
-                        <option key={minute} value={minute}>
-                          {minuteLabel(minute)}
-                        </option>
-                      ))}
-                    </NativeSelect>
-                  </div>
-                  <div className="grid gap-2">
-                    <Label htmlFor="booking-end">Giờ kết thúc</Label>
-                    <NativeSelect
-                      id="booking-end"
-                      value={current.end}
-                      disabled={current.start === ''}
-                      onChange={(event) => {
-                        change({ end: event.target.value });
-                      }}
-                    >
-                      <option value="">Chọn giờ</option>
-                      {ends.map((minute) => (
-                        <option key={minute} value={minute}>
-                          {minuteLabel(minute)}
-                        </option>
-                      ))}
-                    </NativeSelect>
-                  </div>
-                </div>
-              )}
-              <CourtPicker
-                availability={availability}
-                choice={current}
-                page={page}
-                onPage={(next) => {
-                  setPage(next);
-                  change({ court: '' });
-                }}
-                onPick={(courtId) => {
-                  change({ court: courtId });
-                }}
-              />
-            </>
-          ) : null}
-        </CardContent>
-      </Card>
+                  <List aria-hidden="true" />
+                  Theo sân
+                </Button>
+              </div>
+            </div>
 
-      <div className="grid gap-4 lg:sticky lg:top-6">
-        <Card aria-live="polite">
-          <CardHeader>
-            <CardTitle>Giá và giữ chỗ</CardTitle>
-            <CardDescription>
-              {request === undefined
-                ? 'Chọn giờ bắt đầu và kết thúc để xem giá.'
-                : `${minuteLabel(Number(current.start))}–${minuteLabel(Number(current.end))}, ${formatCalendarDate(current.date)}`}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-4">
-            {request !== undefined && quoteQuery.isPending && (
-              <div role="status" className="grid gap-3">
-                <span className="sr-only">Đang tính giá…</span>
-                <Skeleton className="h-24 w-full" />
-                <Skeleton className="h-16 w-full" />
+            <CourtSearch query={q} onSearch={search} />
+
+            {conflict !== undefined && (
+              <div
+                ref={conflictRef}
+                tabIndex={-1}
+                className="outline-none"
+                data-testid="booking-conflict"
+              >
+                <Alert variant="danger" role="alert">
+                  <AlertTitle>Khung giờ vừa chọn không còn trống</AlertTitle>
+                  <AlertDescription>
+                    <p>{conflict.message}</p>
+                    <p>Lịch đã được làm mới. Chọn một khung khác bên dưới hoặc trên lịch.</p>
+                  </AlertDescription>
+                </Alert>
               </div>
             )}
-            {request !== undefined && quoteQuery.isError && (
-              <Alert variant="danger" role="alert">
-                <AlertTitle>Chưa tính được giá</AlertTitle>
+            {conflict === undefined && staleChoice && (
+              <Alert variant="warning" role="status" data-testid="booking-stale">
+                <AlertTitle>Khung đã chọn không còn đặt được</AlertTitle>
                 <AlertDescription>
-                  <p>{getErrorMessage(errorCodeOf(quoteQuery.error))}</p>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void quoteQuery.refetch()}
-                    disabled={quoteQuery.isFetching}
-                  >
-                    <RefreshCw aria-hidden="true" />
-                    Tính lại
-                  </Button>
+                  <p>
+                    {minuteLabel(start ?? 0)}–{minuteLabel(end ?? 0)} ngày{' '}
+                    {formatCalendarDate(choice.date)} đã có người giữ, đã qua giờ đặt hoặc không còn
+                    trong trang này. Chọn lại trên lịch.
+                  </p>
                 </AlertDescription>
               </Alert>
             )}
-            {quote !== undefined && <QuoteSummary quote={quote} />}
 
-            {unanswered !== undefined && (
-              <UnansweredRequest
-                request={unanswered}
-                sending={sending}
-                onRetry={() => {
-                  retryUnanswered(unanswered);
-                }}
-              />
-            )}
-            {failure !== undefined && (failure.kind !== 'unknown' || unanswered === undefined) && (
-              <Alert
-                variant={failure.kind === 'unknown' ? 'warning' : 'danger'}
-                role="alert"
-                data-testid="booking-failure"
-              >
-                <AlertTitle>{failureTitle(failure)}</AlertTitle>
+            {date === undefined ? (
+              <p className="text-sm text-muted-foreground">Chọn một ngày để xem lịch.</p>
+            ) : availability === undefined && availabilityQuery.isError ? (
+              <Alert variant="danger" role="alert">
+                <AlertTitle>Chưa tải được lịch sân</AlertTitle>
                 <AlertDescription>
-                  <p>{failure.message}</p>
-                  {failure.kind === 'price-changed' &&
-                    previousTotal !== undefined &&
-                    quote !== undefined && (
-                      <p>
-                        Tổng tiền trước đó {formatMoney(previousTotal)}, nay{' '}
-                        {formatMoney(quote.totalAmount)}.
-                      </p>
-                    )}
-                  {failure.kind === 'limit' && (
-                    <Link
-                      href={MY_BOOKINGS_PATH}
-                      className="font-medium underline underline-offset-4"
+                  <p>{getErrorMessage(errorCodeOf(availabilityQuery.error))}</p>
+                  {errorCodeOf(availabilityQuery.error) === 'BOOKING_DATE_OUT_OF_RANGE' ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        changeDate(window_.earliestDate);
+                      }}
                     >
-                      Xem lịch đặt của tôi
-                    </Link>
+                      Về ngày {formatCalendarDate(window_.earliestDate)}
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void availabilityQuery.refetch()}
+                      disabled={availabilityQuery.isFetching}
+                    >
+                      <RefreshCw aria-hidden="true" />
+                      Thử lại
+                    </Button>
                   )}
                 </AlertDescription>
               </Alert>
-            )}
-            {unsettled && failure === undefined && !sending && (
-              <Alert variant="warning" role="status">
-                <Info aria-hidden="true" />
+            ) : availability === undefined ? (
+              <div role="status" className="grid gap-3" data-testid="schedule-loading">
+                <span className="sr-only">Đang tải lịch sân ngày {formatCalendarDate(date)}…</span>
+                <Skeleton className="h-8 w-64" />
+                <Skeleton className="h-56 w-full" />
+              </div>
+            ) : availability.courts.length === 0 && availability.pagination.totalItems > 0 ? (
+              <Alert>
+                <AlertTitle>Trang này không còn sân nào</AlertTitle>
                 <AlertDescription>
-                  Yêu cầu đặt khung giờ này lúc trước chưa nhận được kết quả. Bấm “Thử lại” để kiểm
-                  tra: nếu sân đã được giữ cho bạn, hệ thống trả về đúng lượt đặt đó và không tạo
-                  thêm.
+                  <Button type="button" variant="outline" size="sm" onClick={() => changePage(1)}>
+                    Về trang đầu
+                  </Button>
                 </AlertDescription>
               </Alert>
-            )}
-
-            <Button
-              type="button"
-              size="lg"
-              className="w-full"
-              disabled={!ready || sending}
-              aria-disabled={!ready || sending}
-              data-testid="booking-confirm"
-              onClick={() => {
-                if (booking !== undefined) {
-                  void send(booking);
-                }
-              }}
-            >
-              {sending ? (
-                <>
-                  <Loader2 className="animate-spin" aria-hidden="true" />
-                  Đang giữ chỗ…
-                </>
-              ) : (
-                <>
-                  <CalendarCheck aria-hidden="true" />
-                  {unsettled ? 'Thử lại' : 'Xác nhận đặt sân'}
-                </>
-              )}
-            </Button>
-            {!ready && !sending && request !== undefined && current.court === '' && (
-              <p className="text-sm text-muted-foreground">Chọn một sân còn trống để xác nhận.</p>
-            )}
-            {quoteQuery.isFetching && quote !== undefined && (
-              <p className="text-sm text-muted-foreground" role="status">
-                Đang cập nhật giá…
+            ) : availability.courts.length === 0 ? (
+              <p
+                className="rounded-md border border-dashed p-4 text-sm text-muted-foreground"
+                role="status"
+              >
+                {q === ''
+                  ? 'Hiện chưa có sân nào nhận đặt. Vui lòng quay lại sau.'
+                  : `Không tìm thấy sân nào có “${q}”. Thử từ khóa khác hoặc bỏ tìm.`}
               </p>
+            ) : (
+              <div className="grid gap-4" aria-busy={refreshing}>
+                {availability.courts.every(
+                  (entry) => startMinutes(entry, availability).length === 0,
+                ) && (
+                  <p
+                    className="rounded-md border border-dashed p-4 text-sm text-muted-foreground"
+                    role="status"
+                    data-testid="schedule-full"
+                  >
+                    {weekdayLabel(availability.date)}, {formatCalendarDate(availability.date)}: các
+                    sân trong trang này không còn giờ nào bắt đầu được. Xem trang khác, ngày khác,
+                    hoặc bỏ tìm.
+                  </p>
+                )}
+                {view === 'grid' ? (
+                  <>
+                    <SlotGridView
+                      availability={availability}
+                      selection={selection}
+                      onPickStart={pickStart}
+                    />
+                    <GridLegend minDuration={availability.minDurationMinutes} />
+                  </>
+                ) : (
+                  <CourtSlotList
+                    availability={availability}
+                    courtId={selection?.courtId ?? choice.court}
+                    selection={selection}
+                    onPickCourt={(courtId) => {
+                      clearMessages();
+                      setChoice({ date: choice.date, court: courtId, start: '', end: '' });
+                    }}
+                    onPickStart={pickStart}
+                  />
+                )}
+                <PageNav availability={availability} page={page} onPage={changePage} />
+              </div>
             )}
-          </CardContent>
-        </Card>
 
-        <Alert>
-          <Info aria-hidden="true" />
-          <AlertTitle>Đặt cọc</AlertTitle>
-          <AlertDescription>
-            <p>
-              Thanh toán cọc trực tuyến chưa có trong phiên bản này. Lượt giữ chỗ không được đặt cọc
-              sẽ tự hết hạn khi hết thời gian giữ, và sân được mở lại cho người khác.
+            {wanted !== undefined && availability !== undefined && (
+              <section
+                aria-labelledby="alternatives-heading"
+                className="grid gap-2"
+                data-testid="alternatives"
+              >
+                <h3 id="alternatives-heading" className="text-sm font-semibold">
+                  Gợi ý khung còn trống gần {minuteLabel(wanted.start)} (
+                  {durationLabel(wanted.duration)})
+                </h3>
+                <p className="text-sm text-muted-foreground">
+                  Tìm trong {availability.courts.length} sân của trang {page}/
+                  {Math.max(availability.pagination.totalPages, 1)}
+                  {q === '' ? '' : ` (tìm “${q}”)`}, ngày {formatCalendarDate(availability.date)}.
+                </p>
+                {refreshing ? (
+                  <p className="text-sm text-muted-foreground" role="status">
+                    Đang làm mới lịch…
+                  </p>
+                ) : alternatives.length === 0 ? (
+                  <p className="text-sm" role="status">
+                    Không còn khung nào trên trang này. Xem trang khác hoặc chọn ngày khác.
+                  </p>
+                ) : (
+                  <ul className="flex flex-wrap gap-2">
+                    {alternatives.map((alternative) => (
+                      <li key={`${alternative.courtId}-${String(alternative.start)}`}>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          data-alternative={`${alternative.courtCode}-${String(alternative.start)}`}
+                          onClick={() => {
+                            clearMessages();
+                            setChoice({
+                              date: choice.date,
+                              court: alternative.courtId,
+                              start: String(alternative.start),
+                              end: String(alternative.start + alternative.duration),
+                            });
+                          }}
+                        >
+                          {alternative.courtName} · {minuteLabel(alternative.start)}–
+                          {minuteLabel(alternative.start + alternative.duration)}
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
+          </section>
+        </CardContent>
+      </Card>
+
+      <Card aria-labelledby="booking-summary-heading">
+        <CardHeader>
+          <CardTitle id="booking-summary-heading">3. Kiểm tra và giữ chỗ</CardTitle>
+          <CardDescription>
+            Giá được tính khi bạn bấm “Tiếp tục” và giữ nguyên cho lượt đặt của bạn.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4" aria-live="polite">
+          {selection === undefined || court === undefined || availability === undefined ? (
+            <p className="text-sm text-muted-foreground" data-testid="selection-empty">
+              Chưa chọn khung giờ. Chọn một ô còn trống trên lịch (hoặc một giờ bắt đầu khi xem theo
+              sân).
             </p>
-          </AlertDescription>
-        </Alert>
-      </div>
+          ) : (
+            <div className="flex flex-wrap items-end gap-4">
+              <p className="grow text-sm" data-testid="selection-summary">
+                <span className="font-medium">
+                  {court.name} ({court.code})
+                </span>{' '}
+                · {weekdayLabel(choice.date)}, {formatCalendarDate(choice.date)} ·{' '}
+                <span className="tabular-nums">
+                  {minuteLabel(selection.start)}–{minuteLabel(selection.end)}
+                </span>{' '}
+                (giờ Việt Nam)
+              </p>
+              <div className="grid gap-1">
+                <Label htmlFor="booking-duration">Thời lượng</Label>
+                <NativeSelect
+                  id="booking-duration"
+                  value={String(selection.end - selection.start)}
+                  onChange={(event) => {
+                    pickDuration(Number(event.target.value));
+                  }}
+                >
+                  {durationOptions(court, selection.start, availability).map((minutes) => (
+                    <option key={minutes} value={minutes}>
+                      {durationLabel(minutes)} (đến {minuteLabel(selection.start + minutes)})
+                    </option>
+                  ))}
+                </NativeSelect>
+              </div>
+              <Button
+                ref={continueRef}
+                type="button"
+                size="lg"
+                data-testid="booking-continue"
+                disabled={refreshing || sending}
+                onClick={openConfirm}
+              >
+                Tiếp tục
+              </Button>
+            </div>
+          )}
+          {!dialogOpen && recovery}
+          {!dialogOpen && failure !== undefined && failure.kind !== 'unknown' && (
+            <Alert variant="danger">
+              <AlertTitle>
+                {failure.kind === 'slot-gone' ? 'Khung giờ không còn trống' : 'Chưa giữ được chỗ'}
+              </AlertTitle>
+              <AlertDescription>{failure.message}</AlertDescription>
+            </Alert>
+          )}
+        </CardContent>
+      </Card>
+
+      <BookingConfirmDialog
+        open={dialogOpen}
+        target={target}
+        quote={quote}
+        quotePending={dialogOpen && quoteQuery.isPending}
+        quoteFetching={quoteQuery.isFetching}
+        quoteErrorMessage={
+          quoteQuery.isError ? getErrorMessage(errorCodeOf(quoteQuery.error)) : undefined
+        }
+        onRetryQuote={() => void quoteQuery.refetch()}
+        failure={unanswered === undefined ? failure : undefined}
+        recovery={recovery}
+        previousTotal={previousTotal}
+        sending={sending}
+        unsettled={unsettled}
+        onConfirm={() => {
+          if (booking !== undefined && unanswered === undefined) {
+            void send(booking, false);
+          }
+        }}
+        onClose={closeConfirm}
+        onCloseFocus={() => {
+          (conflictRef.current ?? continueRef.current)?.focus();
+        }}
+      />
     </div>
   );
 }
 
-/** /booking: free courts of a date, the price of the slot, and the online booking (M6). */
+/** /booking: the schedule of a date, the price of the chosen slot, and the online booking (M6, M7). */
 export function BookingView() {
   const hours = useBookingHours();
   const { user } = useSession();
@@ -681,8 +854,8 @@ export function BookingView() {
       <div className="space-y-1">
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Đặt sân</h1>
         <p className="text-muted-foreground">
-          Chọn ngày, khung giờ và sân còn trống. Giá được tính theo bảng giá hiện tại và giữ nguyên
-          cho lượt đặt của bạn.
+          Chọn ngày, rồi một ô còn trống trên lịch. Giờ hiển thị là giờ Việt Nam; giá được tính theo
+          bảng giá hiện tại và giữ nguyên cho lượt đặt của bạn.
         </p>
       </div>
       {hours.isPending || user === null ? (
