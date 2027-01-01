@@ -73,8 +73,10 @@ function HoldLeft({
     return null;
   }
   return (
-    <span className="text-sm text-muted-foreground tabular-nums">
-      {remaining > 0 ? `Giữ chỗ còn ${formatCountdown(remaining)}` : 'Đang cập nhật…'}
+    <span className="text-sm tabular-nums" data-testid="list-hold-left">
+      {remaining > 0
+        ? `Cọc ${formatMoney(booking.depositDue)} trong ${formatCountdown(remaining)}`
+        : 'Đang cập nhật…'}
     </span>
   );
 }
@@ -97,18 +99,27 @@ function BookingRow({
       >
         <span className="grid min-w-0 flex-1 gap-1">
           <span className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold tabular-nums">{booking.code}</span>
+            <span className="font-semibold tabular-nums">
+              <span className="sr-only">Mã </span>
+              {booking.code}
+            </span>
             <BookingStatusBadge booking={booking} />
           </span>
           <span className="text-sm">
-            {booking.court.name} · {weekdayLabel(booking.date)}, {formatCalendarDate(booking.date)}{' '}
-            ·{' '}
+            {weekdayLabel(booking.date)}, {formatCalendarDate(booking.date)} ·{' '}
             <span className="whitespace-nowrap tabular-nums">
               {booking.startTime}–{booking.endTime}
-            </span>
+            </span>{' '}
+            <span className="text-muted-foreground">(giờ Việt Nam)</span>
+          </span>
+          <span className="text-sm">
+            {booking.court.name} ({booking.court.code})
           </span>
           <span className="flex flex-wrap gap-x-4 gap-y-1">
             <span className="text-sm tabular-nums">Tổng {formatMoney(booking.totalAmount)}</span>
+            {booking.paidAmount > 0 && (
+              <span className="text-sm tabular-nums">Đã trả {formatMoney(booking.paidAmount)}</span>
+            )}
             <HoldLeft booking={booking} receivedAt={receivedAt} onEnd={onHoldEnd} />
           </span>
         </span>
@@ -118,7 +129,14 @@ function BookingRow({
   );
 }
 
-/** /me/bookings: the customer's own bookings, newest start first (M6). */
+/** "Lượt 11–20 trên 23": where this page is in the whole list. */
+export function rangeText(page: number, pageSize: number, totalItems: number): string {
+  const first = (page - 1) * pageSize + 1;
+  const last = Math.min(page * pageSize, totalItems);
+  return `Lượt ${String(first)}–${String(last)} trên ${String(totalItems)}`;
+}
+
+/** /me/bookings: the customer's own bookings, newest start first (M6, M7). */
 export function MyBookingsView() {
   const search = useSearchParams();
   const router = useRouter();
@@ -134,7 +152,9 @@ export function MyBookingsView() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Lịch đặt của tôi</h1>
-          <p className="text-muted-foreground">Các lượt đặt sân của bạn, mới nhất trước.</p>
+          <p className="text-muted-foreground">
+            Các lượt đặt sân của bạn, giờ chơi muộn nhất trước. Giờ hiển thị là giờ Việt Nam.
+          </p>
         </div>
         <Button asChild>
           <Link href={BOOKING_PATH}>
@@ -187,8 +207,9 @@ export function MyBookingsView() {
             </Button>
           </AlertDescription>
         </Alert>
-      ) : query.data.items.length === 0 && query.data.pagination.totalItems > 0 ? (
-        // Past the last page: bookings that change status leave the filtered list.
+      ) : query.data.items.length === 0 &&
+        params.page > 1 &&
+        query.data.pagination.totalItems > 0 ? (
         <Alert>
           <AlertTitle>Trang này không còn lượt đặt nào</AlertTitle>
           <AlertDescription>
@@ -212,6 +233,19 @@ export function MyBookingsView() {
         </Card>
       ) : (
         <>
+          <p
+            className="text-sm text-muted-foreground"
+            role="status"
+            data-testid="my-bookings-range"
+          >
+            {rangeText(
+              query.data.pagination.page,
+              query.data.pagination.pageSize,
+              query.data.pagination.totalItems,
+            )}
+            {params.status === undefined ? '' : ` · ${BOOKING_STATUS_LABEL[params.status]}`}
+            {query.isFetching ? ' · đang cập nhật…' : ''}
+          </p>
           <ul className="grid gap-3" aria-busy={query.isFetching} data-testid="my-bookings">
             {query.data.items.map((booking) => (
               <BookingRow

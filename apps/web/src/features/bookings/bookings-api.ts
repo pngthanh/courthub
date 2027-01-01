@@ -14,7 +14,7 @@ import {
 } from '@/features/pricing/quote-api';
 import { isRecord, ResponseFormatError } from '@/lib/api/response-format';
 import { authorizedRequest } from '@/lib/auth/authorized-request';
-import { isCalendarDate } from '@/lib/vietnam-time';
+import { isCalendarDate, SLOT_MINUTES } from '@/lib/vietnam-time';
 
 /**
  * Calls of online booking (M6): free courts, the quote with its terms, creating a booking with an
@@ -147,7 +147,11 @@ export interface NewBooking extends QuoteRequest {
   expectedFingerprint: string;
 }
 
-export const AVAILABILITY_PAGE_SIZE = 50;
+/**
+ * Courts per page of the schedule (M7). Small enough for a readable grid on one screen; the
+ * customer pages or searches for the others (the API allows up to 50).
+ */
+export const AVAILABILITY_PAGE_SIZE = 10;
 export const MY_BOOKINGS_PAGE_SIZE = 10;
 
 function minute(value: Record<string, unknown>, key: string): number {
@@ -203,11 +207,15 @@ export function parseAvailability(value: unknown): Availability {
   if (!isRecord(value)) {
     throw new ResponseFormatError('availability must be an object');
   }
+  // The grid advances by this step and the booking URL accepts only half-hour boundaries.
+  if (value.slotMinutes !== SLOT_MINUTES) {
+    throw new ResponseFormatError('Unsupported booking slot duration');
+  }
   return {
     date: calendarDate(value, 'date'),
     openMinute: minute(value, 'openMinute'),
     closeMinute: minute(value, 'closeMinute'),
-    slotMinutes: wholeNumber(value, 'slotMinutes'),
+    slotMinutes: SLOT_MINUTES,
     minDurationMinutes: wholeNumber(value, 'minDurationMinutes'),
     maxDurationMinutes: wholeNumber(value, 'maxDurationMinutes'),
     earliestStartAt: timestamp(value, 'earliestStartAt'),
@@ -367,16 +375,25 @@ export function parseBookingPage(value: unknown): BookingPage {
   };
 }
 
+export interface AvailabilityParams {
+  date: string;
+  page: number;
+  /** Part of a court code or name (M7); empty: every active court. */
+  q?: string;
+}
+
 export function fetchAvailability(
-  date: string,
-  page: number,
+  params: AvailabilityParams,
   signal?: AbortSignal,
 ): Promise<Availability> {
   const query = new URLSearchParams({
-    date,
-    page: String(page),
+    date: params.date,
+    page: String(params.page),
     pageSize: String(AVAILABILITY_PAGE_SIZE),
   });
+  if (params.q !== undefined && params.q !== '') {
+    query.set('q', params.q);
+  }
   return authorizedRequest(`/availability?${query.toString()}`, {
     parse: parseAvailability,
     signal,

@@ -9,6 +9,8 @@ export interface RecordedCall {
   path: string;
   headers: Record<string, string>;
   body: unknown;
+  /** The request's AbortSignal, to check that a request the page no longer needs was cancelled. */
+  signal: AbortSignal | undefined;
 }
 
 export interface FakeReply {
@@ -112,8 +114,20 @@ export class FakeApi {
         path: url.replace(/^\/api\/v1/, ''),
         headers: { ...(init?.headers as Record<string, string> | undefined) },
         body: typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined,
+        signal: init?.signal ?? undefined,
       };
       this.calls.push(call);
+      // Like fetch: a request whose signal is aborted (the page left that date, a time limit) fails
+      // with an AbortError instead of answering, even if the fake answer would come later.
+      const aborted = new Promise<never>((_resolve, reject) => {
+        const abort = () => {
+          reject(new DOMException('The operation was aborted.', 'AbortError'));
+        };
+        if (call.signal?.aborted === true) {
+          abort();
+        }
+        call.signal?.addEventListener('abort', abort);
+      });
       // An exact route ("GET /admin/users?page=2") wins over the route without its query string.
       const handler =
         this.handlers.get(`${call.method} ${call.path}`) ??
@@ -121,7 +135,8 @@ export class FakeApi {
       if (handler === undefined) {
         return fakeResponse(apiError(404, 'NOT_FOUND')) as unknown as Response;
       }
-      return fakeResponse(await handler(call)) as unknown as Response;
+      const reply = await Promise.race([Promise.resolve(handler(call)), aborted]);
+      return fakeResponse(reply) as unknown as Response;
     }) as typeof fetch;
   }
 

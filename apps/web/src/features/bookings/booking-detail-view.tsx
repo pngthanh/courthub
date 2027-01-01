@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, CircleCheck, Clock, Info, RefreshCw } from 'lucide-react';
+import { ArrowLeft, CalendarPlus, CircleCheck, Clock, Info, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useCallback } from 'react';
@@ -12,7 +12,7 @@ import { DAY_TYPE_LABEL } from '@/features/pricing/prices-api';
 import { errorCodeOf } from '@/lib/api/api-error';
 import { getErrorMessage } from '@/lib/api/error-messages';
 import { BOOKING_PATH, MY_BOOKINGS_PATH } from '@/lib/auth/roles';
-import { formatDateTime } from '@/lib/format';
+import { formatDateTime, formatTime } from '@/lib/format';
 import { formatMoney } from '@/lib/money';
 import { formatCalendarDate, weekdayLabel } from '@/lib/vietnam-time';
 import { BookingStatusBadge } from './booking-status-badge';
@@ -39,6 +39,20 @@ export function historyText(entry: BookingHistoryEntry): string {
   return `${reason} → ${BOOKING_STATUS_LABEL[entry.toStatus]}${by}`;
 }
 
+/** Milestones a screen reader hears once each (not a number that changes every second), smallest first. */
+const ANNOUNCE_AT_MS = [60_000, 5 * 60_000];
+
+/** What to announce for the time left, or undefined when nothing new is worth saying. */
+export function holdAnnouncement(remainingMs: number): string | undefined {
+  if (remainingMs <= 0) {
+    return 'Đã hết thời gian giữ chỗ. Đang kiểm tra lại với hệ thống.';
+  }
+  const milestone = ANNOUNCE_AT_MS.find((limit) => remainingMs <= limit);
+  return milestone === undefined
+    ? undefined
+    : `Còn dưới ${String(milestone / 60_000)} phút giữ chỗ.`;
+}
+
 function HoldPanel({
   booking,
   receivedAt,
@@ -57,7 +71,23 @@ function HoldPanel({
     },
     onEnd,
   );
+  const expiredAt = booking.history.find((entry) => entry.toStatus === 'EXPIRED')?.at;
 
+  if (booking.status === 'EXPIRED') {
+    return (
+      <Alert data-testid="hold-expired">
+        <Clock aria-hidden="true" />
+        <AlertTitle>Hết hạn giữ chỗ</AlertTitle>
+        <AlertDescription>
+          <p>
+            Hệ thống đã xác nhận lượt giữ chỗ hết hạn
+            {expiredAt === undefined ? '' : ` lúc ${formatDateTime(expiredAt)} (giờ Việt Nam)`} vì
+            chưa được đặt cọc. Sân đã được mở lại cho người khác.
+          </p>
+        </AlertDescription>
+      </Alert>
+    );
+  }
   if (booking.status !== 'PENDING_DEPOSIT') {
     return null;
   }
@@ -65,15 +95,12 @@ function HoldPanel({
     return (
       <Alert data-testid="hold-ended">
         <Clock aria-hidden="true" />
-        <AlertTitle>Hết thời gian giữ chỗ</AlertTitle>
+        <AlertTitle>Hết giờ giữ chỗ, đang chờ hệ thống xác nhận</AlertTitle>
         <AlertDescription>
           <p>
-            Lượt đặt chưa được đặt cọc trong thời gian giữ chỗ nên không còn giữ sân. Bạn có thể đặt
-            lại nếu khung giờ còn trống.
+            Thời gian giữ chỗ đã hết nên lượt đặt không còn giữ sân. Trang tự kiểm tra lại với hệ
+            thống cho đến khi trạng thái chuyển thành “Hết hạn giữ chỗ”.
           </p>
-          <Button asChild variant="outline" size="sm">
-            <Link href={BOOKING_PATH}>Đặt sân khác</Link>
-          </Button>
         </AlertDescription>
       </Alert>
     );
@@ -83,13 +110,16 @@ function HoldPanel({
       <Clock aria-hidden="true" />
       <AlertTitle>
         Sân đang được giữ cho bạn:{' '}
-        <span className="tabular-nums" data-testid="hold-countdown" aria-live="off">
+        <span className="tabular-nums" data-testid="hold-countdown" aria-hidden="true">
           {remaining > 0 ? formatCountdown(remaining) : 'đang cập nhật…'}
         </span>
+        <span className="sr-only">đến {formatDateTime(booking.holdExpiresAt)}</span>
       </AlertTitle>
       <AlertDescription>
         <p>
-          Giữ chỗ đến {formatDateTime(booking.holdExpiresAt)}. Cần đặt cọc{' '}
+          Giữ chỗ đến{' '}
+          <strong className="font-semibold">{formatDateTime(booking.holdExpiresAt)}</strong> (giờ
+          Việt Nam). Cần đặt cọc{' '}
           <strong className="font-semibold">{formatMoney(booking.depositDue)}</strong> trước thời
           điểm này.
         </p>
@@ -98,7 +128,17 @@ function HoldPanel({
           hết hạn và sân được mở lại cho người khác.
         </p>
       </AlertDescription>
+      <HoldAnnouncer remaining={remaining} />
     </Alert>
+  );
+}
+
+/** Polite announcements at the milestones only, so a screen reader is not flooded every second. */
+function HoldAnnouncer({ remaining }: { remaining: number }) {
+  return (
+    <p className="sr-only" role="status" aria-live="polite" data-testid="hold-announcement">
+      {holdAnnouncement(remaining) ?? ''}
+    </p>
   );
 }
 
@@ -132,7 +172,7 @@ function Detail({
                 </dd>
               </div>
               <div>
-                <dt className="text-muted-foreground">Giờ chơi</dt>
+                <dt className="text-muted-foreground">Giờ chơi (giờ Việt Nam)</dt>
                 <dd className="font-medium tabular-nums">
                   {booking.startTime}–{booking.endTime}
                 </dd>
@@ -228,6 +268,9 @@ export function BookingDetailView({ id }: { id: string }) {
   const created = search.get('created') === '1';
   const query = useMyBooking(id);
   const { refetch } = query;
+  // The last answer stays on screen when a later refresh fails (the page says so); a booking that
+  // is gone (404) is not shown any more.
+  const shown = errorCodeOf(query.error) === 'NOT_FOUND' ? undefined : query.data;
   const onHoldEnd = useCallback(() => {
     void refetch();
   }, [refetch]);
@@ -243,29 +286,30 @@ export function BookingDetailView({ id }: { id: string }) {
         </Button>
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-            {query.isSuccess ? (
+            {shown !== undefined ? (
               <>
                 Lượt đặt{' '}
                 <span className="tabular-nums" data-testid="booking-code">
-                  {query.data.code}
+                  {shown.code}
                 </span>
               </>
             ) : (
               'Chi tiết lượt đặt'
             )}
           </h1>
-          {query.isSuccess && <BookingStatusBadge booking={query.data} />}
+          {shown !== undefined && <BookingStatusBadge booking={shown} />}
         </div>
       </div>
 
-      {created && query.isSuccess && (
+      {/* Only while the hold is on: after it ended, "Đã giữ chỗ" would contradict the state. */}
+      {created && shown !== undefined && shown.status === 'PENDING_DEPOSIT' && shown.holdActive && (
         <Alert variant="success" role="status" data-testid="booking-created">
           <CircleCheck aria-hidden="true" />
           <AlertTitle>Đã giữ chỗ</AlertTitle>
           <AlertDescription>
             <p>
-              Mã lượt đặt của bạn là <strong>{query.data.code}</strong>. Hãy ghi lại mã này khi liên
-              hệ quầy.
+              Mã lượt đặt của bạn là <strong>{shown.code}</strong>. Hãy ghi lại mã này khi liên hệ
+              quầy.
             </p>
           </AlertDescription>
         </Alert>
@@ -277,7 +321,7 @@ export function BookingDetailView({ id }: { id: string }) {
           <Skeleton className="h-64 w-full" />
           <Skeleton className="h-64 w-full" />
         </div>
-      ) : query.isError ? (
+      ) : shown === undefined ? (
         errorCodeOf(query.error) === 'NOT_FOUND' ? (
           <Alert>
             <Info aria-hidden="true" />
@@ -307,7 +351,53 @@ export function BookingDetailView({ id }: { id: string }) {
           </Alert>
         )
       ) : (
-        <Detail booking={query.data} receivedAt={query.dataUpdatedAt} onHoldEnd={onHoldEnd} />
+        <>
+          <section
+            aria-labelledby="booking-actions-heading"
+            className="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-3"
+            data-testid="booking-actions"
+          >
+            <h2 id="booking-actions-heading" className="sr-only">
+              Thao tác
+            </h2>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={query.isFetching}
+              onClick={() => void query.refetch()}
+            >
+              <RefreshCw
+                className={query.isFetching ? 'animate-spin' : undefined}
+                aria-hidden="true"
+              />
+              Làm mới trạng thái
+            </Button>
+            <Button asChild size="sm">
+              <Link href={BOOKING_PATH}>
+                <CalendarPlus aria-hidden="true" />
+                Đặt thêm sân
+              </Link>
+            </Button>
+            <p className="text-sm text-muted-foreground" role="status" data-testid="booking-synced">
+              {query.isFetching
+                ? 'Đang cập nhật…'
+                : `Cập nhật lúc ${formatTime(shown.serverTime)} (giờ máy chủ)`}
+            </p>
+          </section>
+          {query.isError && (
+            <Alert variant="warning" role="alert" data-testid="booking-refresh-failed">
+              <AlertTitle>Chưa cập nhật được</AlertTitle>
+              <AlertDescription>
+                <p>
+                  {getErrorMessage(errorCodeOf(query.error))} Thông tin dưới đây là lần cập nhật gần
+                  nhất; bấm “Làm mới trạng thái” để thử lại.
+                </p>
+              </AlertDescription>
+            </Alert>
+          )}
+          <Detail booking={shown} receivedAt={query.dataUpdatedAt} onHoldEnd={onHoldEnd} />
+        </>
       )}
     </div>
   );

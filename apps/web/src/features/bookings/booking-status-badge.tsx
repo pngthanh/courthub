@@ -5,7 +5,9 @@ type BadgeVariant = 'success' | 'warning' | 'danger' | 'info' | 'neutral';
 
 /**
  * What the customer should read for a booking. A PENDING_DEPOSIT booking whose hold already ended
- * is shown as ended even before the expiry job writes EXPIRED: it no longer holds the court.
+ * no longer holds the court, but it is not EXPIRED until the server says so (the expiry job, or a
+ * new booking of the slot): until then it reads "hết giờ giữ chỗ, đang chờ hệ thống xác nhận", and
+ * the page asks the server again until the status changes (M7).
  */
 export function bookingStateOf(booking: Pick<Booking, 'status' | 'holdActive'>): {
   label: string;
@@ -15,7 +17,7 @@ export function bookingStateOf(booking: Pick<Booking, 'status' | 'holdActive'>):
     case BookingStatus.PendingDeposit:
       return booking.holdActive
         ? { label: 'Đang giữ chỗ, chờ đặt cọc', variant: 'warning' }
-        : { label: 'Hết thời gian giữ chỗ', variant: 'neutral' };
+        : { label: 'Hết giờ giữ chỗ, đang chờ xác nhận', variant: 'neutral' };
     case BookingStatus.Confirmed:
       return { label: 'Đã xác nhận', variant: 'success' };
     case BookingStatus.CheckedIn:
@@ -25,10 +27,15 @@ export function bookingStateOf(booking: Pick<Booking, 'status' | 'holdActive'>):
     case BookingStatus.Cancelled:
       return { label: 'Đã hủy', variant: 'danger' };
     case BookingStatus.Expired:
-      return { label: 'Hết thời gian giữ chỗ', variant: 'neutral' };
+      return { label: 'Hết hạn giữ chỗ', variant: 'neutral' };
     case BookingStatus.NoShow:
       return { label: 'Vắng mặt', variant: 'danger' };
   }
+}
+
+/** The hold ran out but the server has not written EXPIRED yet: worth asking again soon. */
+export function awaitsExpiry(booking: Pick<Booking, 'status' | 'holdActive'>): boolean {
+  return booking.status === BookingStatus.PendingDeposit && !booking.holdActive;
 }
 
 export function BookingStatusBadge({
